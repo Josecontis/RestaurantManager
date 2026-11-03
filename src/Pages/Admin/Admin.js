@@ -6,12 +6,14 @@ import { AdminDeliveries } from "./AdminDeliveries";
 import { AdminDrivers } from "./AdminDrivers";
 import { AdminHours } from "./AdminHours";
 import { AdminLogin } from "./AdminLogin";
+import { AdminMenu } from "./AdminMenu";
 import { AdminOrders } from "./AdminOrders";
 import { AdminTablets } from "./AdminTablets";
 import "./Admin.css";
 
 const sections = [
   { label: "Ordini", component: AdminOrders },
+  { label: "Menu", component: AdminMenu },
   { label: "Consegne", component: AdminDeliveries },
   { label: "Driver", component: AdminDrivers },
   { label: "Orari", component: AdminHours },

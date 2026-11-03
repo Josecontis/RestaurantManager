@@ -6,9 +6,11 @@ import "./TextField.css";
 // Every prop goes to the <input> (type, placeholder, value, onChange...),
 // className adds layout from the parent.
 // A password field gets an eye button that shows or hides what is written.
+// multiline makes a <textarea> with the same look, for longer texts.
 // error, when set, is shown in red under the field.
 export const TextField = ({
   type = "text",
+  multiline = false,
   className = "",
   error = null,
   ...props
@@ -17,7 +19,15 @@ export const TextField = ({
   const errorClass = error ? " text-field--invalid" : "";
 
   let field;
-  if (type !== "password") {
+  if (multiline) {
+    field = (
+      <textarea
+        className={`text-field${errorClass} ${className}`.trim()}
+        aria-invalid={error ? true : undefined}
+        {...props}
+      />
+    );
+  } else if (type !== "password") {
     field = (
       <input
         type={type}

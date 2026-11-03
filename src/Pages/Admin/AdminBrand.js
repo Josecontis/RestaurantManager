@@ -1,15 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  getMenu,
-  imageSrc,
-  removeImage,
-  saveBrand,
-  uploadImage,
-} from "../../api";
+import { useEffect, useState } from "react";
+import { imageSrc, removeImage, saveBrand, uploadImage } from "../../api";
 import { useBrand } from "../../brand";
 import { Button } from "../../Components/Button/Button";
 import { ListRow } from "../../Components/ListRow/ListRow";
 import { TextField } from "../../Components/TextField/TextField";
+import { PickImageButton } from "./PickImageButton";
 import { resizeImage } from "./resizeImage";
 import { useAdminError } from "./useAdminError";
 
@@ -25,47 +20,17 @@ const COLORS = [
   { value: "#d6487e", label: "Rosa" },
 ];
 
-// Logo with its transparency; dish photos as JPEG, enough for a full screen phone
+// Logo with its transparency
 const LOGO_SIZE = 256;
-const PHOTO_SIZE = 800;
 
-// Hidden file picker opened by a normal button
-const PickImageButton = ({ label, variant, disabled, onPick }) => {
-  const inputRef = useRef(null);
-  return (
-    <>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(event) => {
-          const file = event.target.files[0];
-          event.target.value = "";
-          if (file) {
-            onPick(file);
-          }
-        }}
-      />
-      <Button
-        variant={variant}
-        disabled={disabled}
-        onClick={() => inputRef.current.click()}
-      >
-        {label}
-      </Button>
-    </>
-  );
-};
-
-// Name, main color, logo and dish photos: the same site for any restaurant
+// Name, main color and logo: the same site for any restaurant.
+// Dish photos are in the Menu section.
 export const AdminBrand = ({ onUnauthorized }) => {
   const { brand, setBrand } = useBrand();
   const [name, setName] = useState(brand.name);
   const [accentColor, setAccentColor] = useState(brand.accentColor);
-  const [dishes, setDishes] = useState(null);
-  // Image being sent or removed: "logo" or "dish-<id>"
-  const [busyKey, setBusyKey] = useState(null);
+  // Logo being sent or removed
+  const [isLogoBusy, setIsLogoBusy] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [error, setError, handleError] = useAdminError(onUnauthorized);
   const colors = COLORS.some((color) => color.value === accentColor)
@@ -78,19 +43,6 @@ export const AdminBrand = ({ onUnauthorized }) => {
     setAccentColor(brand.accentColor);
   }, [brand.name, brand.accentColor]);
 
-  const loadDishes = useCallback(async () => {
-    try {
-      const categories = await getMenu();
-      setDishes(categories.flatMap((category) => category.dishes));
-    } catch (loadError) {
-      handleError(loadError);
-    }
-  }, [handleError]);
-
-  useEffect(() => {
-    loadDishes();
-  }, [loadDishes]);
-
   const save = async (event) => {
     event.preventDefault();
     setError(null);
@@ -102,41 +54,30 @@ export const AdminBrand = ({ onUnauthorized }) => {
     }
   };
 
-  const changeImage = async (key, file) => {
+  const changeLogo = async (file) => {
     setError(null);
-    setBusyKey(key);
+    setIsLogoBusy(true);
     try {
-      const image =
-        key === "logo"
-          ? await resizeImage(file, LOGO_SIZE, "image/png")
-          : await resizeImage(file, PHOTO_SIZE, "image/jpeg");
-      const { url } = await uploadImage(key, image);
-      if (key === "logo") {
-        setBrand({ ...brand, logoUrl: url });
-      } else {
-        await loadDishes();
-      }
+      const image = await resizeImage(file, LOGO_SIZE, "image/png");
+      const { url } = await uploadImage("logo", image);
+      setBrand({ ...brand, logoUrl: url });
     } catch (imageError) {
       handleError(imageError);
     } finally {
-      setBusyKey(null);
+      setIsLogoBusy(false);
     }
   };
 
-  const deleteImage = async (key) => {
+  const deleteLogo = async () => {
     setError(null);
-    setBusyKey(key);
+    setIsLogoBusy(true);
     try {
-      await removeImage(key);
-      if (key === "logo") {
-        setBrand({ ...brand, logoUrl: null });
-      } else {
-        await loadDishes();
-      }
+      await removeImage("logo");
+      setBrand({ ...brand, logoUrl: null });
     } catch (imageError) {
       handleError(imageError);
     } finally {
-      setBusyKey(null);
+      setIsLogoBusy(false);
     }
   };
 
@@ -144,7 +85,8 @@ export const AdminBrand = ({ onUnauthorized }) => {
     <div className="admin-section admin-brand">
       <div className="admin-note">
         Nome, colore e logo valgono per tutto il sito, anche nella scheda del
-        browser: così lo stesso sito si può usare per un altro locale.
+        browser: così lo stesso sito si può usare per un altro locale. Le foto
+        dei piatti sono nella scheda Menu.
       </div>
       {error && <div className="admin-error">{error}</div>}
       <form onSubmit={save}>
@@ -213,75 +155,19 @@ export const AdminBrand = ({ onUnauthorized }) => {
         >
           <PickImageButton
             label={brand.logoUrl ? "Cambia logo" : "Carica logo"}
-            disabled={busyKey === "logo"}
-            onPick={(file) => changeImage("logo", file)}
+            disabled={isLogoBusy}
+            onPick={changeLogo}
           />
           {brand.logoUrl && (
             <Button
               variant="secondary"
-              disabled={busyKey === "logo"}
-              onClick={() => deleteImage("logo")}
+              disabled={isLogoBusy}
+              onClick={deleteLogo}
             >
               Togli
             </Button>
           )}
         </ListRow>
-      </ul>
-
-      <div className="admin-list-title">Foto delle pizze</div>
-      <div className="admin-note">
-        Senza foto il menu mostra la pizza disegnata. Le foto vengono
-        rimpicciolite prima dell'invio.
-      </div>
-      {dishes === null && !error && (
-        <div className="admin-note">Caricamento del menu...</div>
-      )}
-      <ul className="admin-list">
-        {dishes &&
-          dishes.map((dish) => {
-            const key = `dish-${dish.id}`;
-            return (
-              <ListRow
-                key={dish.id}
-                title={
-                  <span className="admin-photo-title">
-                    {dish.imageUrl ? (
-                      <img
-                        className="admin-photo"
-                        src={imageSrc(dish.imageUrl)}
-                        alt=""
-                      />
-                    ) : (
-                      <span className="admin-photo admin-photo--empty" />
-                    )}
-                    {dish.name}
-                  </span>
-                }
-              >
-                <PickImageButton
-                  label={
-                    busyKey === key
-                      ? "Invio..."
-                      : dish.imageUrl
-                      ? "Cambia foto"
-                      : "Carica foto"
-                  }
-                  variant={dish.imageUrl ? "secondary" : "primary"}
-                  disabled={busyKey === key}
-                  onPick={(file) => changeImage(key, file)}
-                />
-                {dish.imageUrl && (
-                  <Button
-                    variant="secondary"
-                    disabled={busyKey === key}
-                    onClick={() => deleteImage(key)}
-                  >
-                    Togli
-                  </Button>
-                )}
-              </ListRow>
-            );
-          })}
       </ul>
     </div>
   );

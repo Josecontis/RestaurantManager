@@ -71,3 +71,10 @@
 .text-field[type="time"] {
     color-scheme: dark;
 }
+
+/* Longer texts: the same font of the other fields, taller only by hand */
+textarea.text-field {
+    font-family: inherit;
+    line-height: 20px;
+    resize: vertical;
+}

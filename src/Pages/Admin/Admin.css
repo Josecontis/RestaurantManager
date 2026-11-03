@@ -330,6 +330,138 @@
     border: 2px dashed #525252;
 }
 
+.admin-menu {
+    max-width: 720px;
+}
+
+.admin-menu .list-row-actions {
+    flex-shrink: 0;
+}
+
+/* Name, price and allergens of a dish next to its photo */
+.admin-menu .admin-photo-title .list-row-note {
+    display: block;
+    font-weight: normal;
+}
+
+.admin-icon-button {
+    padding: 8px 10px;
+}
+
+/* First category cannot go up, last one cannot go down */
+.admin-icon-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.admin-menu-add {
+    max-width: 620px;
+    margin-top: 15px;
+}
+
+.admin-menu-add .text-field {
+    max-width: none;
+}
+
+.admin-menu-dishes-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    max-width: 620px;
+    margin: 30px 0 5px;
+}
+
+.admin-menu-dishes-header .admin-list-title {
+    margin-top: 0;
+}
+
+.admin-menu-category {
+    margin-top: 25px;
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.admin-menu-editing {
+    padding: 15px 0;
+    border-bottom: 1px solid #2e303f;
+}
+
+.admin-menu > .admin-dish-form {
+    max-width: 620px;
+    margin-top: 15px;
+}
+
+.admin-dish-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.admin-dish-grid {
+    display: grid;
+    grid-template-columns: 1fr 160px;
+    gap: 16px;
+}
+
+.admin-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.admin-field-label {
+    color: #b0b5c1;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.admin-allergens {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px 16px;
+    font-size: 15px;
+}
+
+.admin-dish-form > .admin-check {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.admin-dish-photo {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.admin-photo--big {
+    width: 72px;
+    height: 72px;
+}
+
+.admin-dish-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.admin-dish-actions-main {
+    display: flex;
+    gap: 10px;
+    margin-left: auto;
+}
+
+.admin-dish-confirm {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
 /* Own stacking context: the map layers stay under the menu and the suggestions */
 .delivery-map {
     position: relative;
@@ -415,6 +547,10 @@
 
     .delivery-map {
         height: 320px;
+    }
+
+    .admin-dish-grid {
+        grid-template-columns: 1fr;
     }
 
     /* All sections stay visible on a phone: each tab as wide as its name */
