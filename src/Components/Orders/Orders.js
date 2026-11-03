@@ -7,6 +7,7 @@ import {
   getTablet,
   isValidPhone,
   orderTypeCode,
+  paymentLabels,
 } from "../../api";
 import { AddressField } from "../AddressField/AddressField";
 import { Button } from "../Button/Button";
@@ -16,8 +17,10 @@ import "./Orders.css";
 const formatPrice = (value) =>
   value.toLocaleString("it-IT", { style: "currency", currency: "EUR" });
 
+// info: phone and payments of the restaurant, null until they arrive
 export const Orders = ({
   foods,
+  info,
   orderType,
   lastOrder,
   isSending,
@@ -42,6 +45,18 @@ export const Orders = ({
   const [houseNumber, setHouseNumber] = useState("");
   const [quote, setQuote] = useState(null);
   const [isAddressChecked, setIsAddressChecked] = useState(false);
+  // Pickup and delivery: how the customer pays, among the methods the restaurant accepts.
+  // With a single method there is nothing to choose.
+  const [paymentMethod, setPaymentMethod] = useState(null);
+  const [isPaymentChecked, setIsPaymentChecked] = useState(false);
+  const paymentMethods = info?.paymentMethods ?? Object.keys(paymentLabels);
+  const chosenPayment =
+    paymentMethods.length === 1
+      ? paymentMethods[0]
+      : paymentMethods.includes(paymentMethod)
+      ? paymentMethod
+      : null;
+  const callUs = `chiama la pizzeria${info?.phone ? ` al ${info.phone}` : ""}`;
   // On small screens the order opens full screen only when asked
   const [isOpen, setIsOpen] = useState(false);
   const isActive = foods.length !== 0;
@@ -95,6 +110,8 @@ export const Orders = ({
       setHouseNumber("");
       setQuote(null);
       setIsAddressChecked(false);
+      setPaymentMethod(null);
+      setIsPaymentChecked(false);
     }
   }, [lastOrder]);
 
@@ -158,10 +175,19 @@ export const Orders = ({
       setIsAddressChecked(true);
       return;
     }
+    if (needsSlot && !chosenPayment) {
+      setIsPaymentChecked(true);
+      return;
+    }
     if (typeCode === "sul_posto") {
       onConfirm(tablet ? {} : { tableNumber: parseInt(tableNumber, 10) });
     } else if (typeCode === "ritiro") {
-      onConfirm({ customerName, customerPhone, scheduledAt: selectedSlot });
+      onConfirm({
+        customerName,
+        customerPhone,
+        scheduledAt: selectedSlot,
+        paymentMethod: chosenPayment,
+      });
     } else {
       onConfirm({
         customerName,
@@ -170,6 +196,7 @@ export const Orders = ({
         customerLat: place.lat,
         customerLon: place.lon,
         scheduledAt: selectedSlot,
+        paymentMethod: chosenPayment,
       });
     }
   };
@@ -233,8 +260,14 @@ export const Orders = ({
                 )}
                 {slotsResult && slotsResult.slots.length === 0 && (
                   <div className="orders-note">
-                    {count > slotsResult.maxDishes
-                      ? `Ogni orario accetta al massimo ${slotsResult.maxDishes} pizze: per ordini più grandi chiama la pizzeria.`
+                    {slotsResult.closure
+                      ? `Oggi siamo chiusi${
+                          slotsResult.closure.reason
+                            ? `: ${slotsResult.closure.reason}`
+                            : ""
+                        }.`
+                      : count > slotsResult.maxDishes
+                      ? `Ogni orario accetta al massimo ${slotsResult.maxDishes} pizze: per ordini più grandi ${callUs}.`
                       : "Nessun orario disponibile per oggi."}
                   </div>
                 )}
@@ -313,6 +346,41 @@ export const Orders = ({
                 />
               )}
             </div>
+            {needsSlot && (
+              <div className="orders-slots">
+                <div className="orders-slots-title">
+                  {typeCode === "ritiro"
+                    ? "Pagamento al ritiro"
+                    : "Pagamento alla consegna"}
+                </div>
+                {paymentMethods.length === 1 ? (
+                  <div className="orders-note">
+                    Si paga solo con {paymentLabels[paymentMethods[0]].toLowerCase()}.
+                  </div>
+                ) : (
+                  <div className="orders-payments">
+                    {paymentMethods.map((method) => (
+                      <button
+                        key={method}
+                        className={
+                          "orders-slot" +
+                          (method === chosenPayment ? " selected" : "")
+                        }
+                        onClick={() => {
+                          setPaymentMethod(method);
+                          setIsPaymentChecked(false);
+                        }}
+                      >
+                        {paymentLabels[method]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {isPaymentChecked && !chosenPayment && (
+                  <div className="orders-error">Scegli come pagare</div>
+                )}
+              </div>
+            )}
             {error && <div className="orders-error">{error}</div>}
             {isDelivery && missingForMinimum > 0 && (
               <div

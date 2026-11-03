@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { getMenu, imageSrc, orderTypeCode, sendOrder } from "../../api";
+import {
+  getInfo,
+  getMenu,
+  imageSrc,
+  orderTypeCode,
+  sendOrder,
+} from "../../api";
 import { useBrand } from "../../brand";
 import { Button } from "../../Components/Button/Button";
 import { Orders } from "../../Components/Orders/Orders";
+import { PlaceInfo } from "../../Components/PlaceInfo/PlaceInfo";
 import { SearchField } from "../../Components/SearchField/SearchField";
 import { Tab, orderTypes } from "../../Components/Tab/Tab";
 import { ThankYou } from "../../Components/ThankYou/ThankYou";
@@ -20,6 +27,9 @@ export const Home = () => {
   const [isSending, setIsSending] = useState(false);
   const [orderError, setOrderError] = useState(null);
   const [search, setSearch] = useState("");
+  // Phone, address, hours, closures and payments of the restaurant
+  const [info, setInfo] = useState(null);
+  const [isInfoOpen, setIsInfoOpen] = useState(false);
   var today = new Date();
 
   var date =
@@ -44,6 +54,17 @@ export const Home = () => {
     return () => {
       isActive = false;
       clearTimeout(slowTimer);
+    };
+  }, [menuAttempt]);
+
+  // Without it the menu still works: no "Info" button and no phone in the messages
+  useEffect(() => {
+    let isActive = true;
+    getInfo()
+      .then((result) => isActive && setInfo(result))
+      .catch(() => {});
+    return () => {
+      isActive = false;
     };
   }, [menuAttempt]);
 
@@ -144,6 +165,15 @@ export const Home = () => {
           <div className="home-title">{brand.name}</div>
           <div className="home-subtitle"> {date} </div>
         </div>
+        {info && (
+          <Button
+            variant="secondary"
+            className="home-info-button"
+            onClick={() => setIsInfoOpen(true)}
+          >
+            Info
+          </Button>
+        )}
       </div>
       <div className="home-search-container">
         <SearchField value={search} onChange={setSearch} />
@@ -151,6 +181,7 @@ export const Home = () => {
       {content}
       <Orders
         foods={orders}
+        info={info}
         orderType={orderType}
         lastOrder={lastOrder}
         isSending={isSending}
@@ -160,6 +191,13 @@ export const Home = () => {
         onConfirm={confirmOrder}
       />
       {lastOrder && <ThankYou order={lastOrder} onClose={closeThankYou} />}
+      {isInfoOpen && info && (
+        <PlaceInfo
+          name={brand.name}
+          info={info}
+          onClose={() => setIsInfoOpen(false)}
+        />
+      )}
     </div>
   );
 };

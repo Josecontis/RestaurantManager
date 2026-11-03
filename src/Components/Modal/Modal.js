@@ -3,7 +3,8 @@ import { useState } from "react";
 
 import "./Modal.css";
 
-// image, when set, is shown big above the title; ingredients only when written
+// image, when set, is shown big above the title; ingredients only when written.
+// children, when given, replace description, ingredients and allergens.
 export const Modal = ({
   title,
   onClose,
@@ -12,6 +13,7 @@ export const Modal = ({
   info,
   open,
   image,
+  children,
 }) => {
   const [isOpen] = useState(open);
   return (
@@ -20,11 +22,15 @@ export const Modal = ({
         <div className={"modal-container" + (image ? " modal-container--image" : "")}>
           {image && <img className="modal-image" src={image} alt={title} />}
           <div className="modal-title">{title}</div>
-          <div className="modal-description">{description}</div>
-          {ingredients && (
-            <div className="modal-info">Ingredienti: {ingredients}</div>
+          {children || (
+            <>
+              <div className="modal-description">{description}</div>
+              {ingredients && (
+                <div className="modal-info">Ingredienti: {ingredients}</div>
+              )}
+              <div className="modal-info">Intolleranze: {info}</div>
+            </>
           )}
-          <div className="modal-info">Intolleranze: {info}</div>
         </div>
       </div>
     )

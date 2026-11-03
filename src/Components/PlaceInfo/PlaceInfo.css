@@ -1,0 +1,44 @@
+.place-info {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    color: #fff;
+    font-size: 15px;
+    line-height: 21px;
+}
+
+.place-info-row {
+    display: flex;
+    flex-direction: column;
+}
+
+.place-info-label {
+    color: #b0b5c1;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.place-info-title {
+    margin-top: 6px;
+}
+
+.place-info-phone {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.place-info-hours,
+.place-info-closures {
+    list-style: none;
+}
+
+.place-info-hours li {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+    border-bottom: 1px solid #2e303f;
+}
+
+.place-info-closures li::first-letter {
+    text-transform: uppercase;
+}
