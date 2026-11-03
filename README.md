@@ -1,70 +1,86 @@
-# Getting Started with Create React App
+# RestaurantManager
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Ordering web app for a pizzeria. Customers order from a tablet at the table, or for pickup and delivery from their own phone or PC; the staff follow the orders in an admin area divided by role (kitchen, cash desk, riders). The app is **white label**: name, color, logo, menu, contacts, opening hours and payments are all set from the admin area, so the same code works for any restaurant.
 
-## Available Scripts
+Personal project that reproduces a real restaurant, designed to run at zero cost (GitHub Pages, Render and Neon free plans). The interface is in Italian.
 
-In the project directory, you can run:
+![Customer menu](doc/menu_screenshot.png)
 
-### `npm start`
+![Admin area, kitchen view](doc/admin_screenshot.png)
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+## Features
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+### Customers
+- Menu with categories, search (also by ingredient), photos, ingredients and allergens (the 14 that EU law requires to declare)
+- Three order types: at the table, pickup and delivery
+- Table number filled in automatically on tablets registered by the admin, typed by hand elsewhere
+- Pickup and delivery times in 15 minute slots, computed from the kitchen capacity, the riders on duty, the minimum notice and the closing days
+- Delivery zone, delivery fee by distance and minimum order; address suggestions while typing (Photon, OpenStreetMap data)
+- Choice of the payment method (cash or card) for pickup and delivery
+- "Info" window with address, phone, weekly hours and next closing days
+- Italian phone numbers checked while typing, thank you screen after the order
 
-### `npm test`
+### Admin area
+| Section | What it does |
+|---|---|
+| Ordini | orders split into Kitchen, Cash desk and Rider views; one tap moves an order to the next status; sound for new orders; orders can be cancelled |
+| Menu | categories and dishes: prices, descriptions, ingredients, allergens, photos, hidden dishes |
+| Incassi | takings of any day: collected, still to collect and cancelled, by order type and payment method |
+| Consegne | map of today's deliveries, delivery zone, fees and minimum order |
+| Driver | riders and who is on duty |
+| Cucina | pizzas per hour, minimum notice, limits per order and per phone number |
+| Tablet | registers the device of a table |
+| Ristorante | name, main color and logo |
+| Locale | phone, address, accepted payments, weekly hours and closing days |
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+The admin login locks after 5 wrong passwords. The admin area is reached at `/#/Admin`; its icon appears in the side menu only on devices where an admin has logged in.
 
-### `npm run build`
+## Technology Stack
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+| Part | Technologies |
+|---|---|
+| App | React 17, React Router 6 (hash routes for GitHub Pages), Create React App, Leaflet 1.9.4 for the map |
+| Server | Node.js 22, Express 5, `pg` |
+| Database | PostgreSQL (Neon); images are stored in the database |
+| External services | Photon for address suggestions, OpenStreetMap map tiles |
+| Hosting | GitHub Pages (app, published by GitHub Actions), Render (server), Neon (database) |
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+## Project Structure
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+```
+src/                 React app
+  Pages/Home/        customer menu
+  Pages/Admin/       admin area, one file per section
+  Components/        shared components (button, text field, dropdown, cart...)
+  api.js             all the calls to the server
+server/              Express server
+  index.js           API
+  slots.js           pickup and delivery time slots
+  delivery.js        distance, zone and delivery fee
+  db/schema.sql      tables, created or updated at every start
+  db/seed.sql        starter menu, loaded on an empty database
+doc/                 project documentation (Italian)
+```
 
-### `npm run eject`
+## Running Locally
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+Requirements: Node.js 22 and a PostgreSQL database (for example a free Neon project).
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+```bash
+# Server
+cd server
+cp .env.example .env          # then set DATABASE_URL
+npm install
+npm run create-admin -- <username> <password>
+npm run dev                   # http://localhost:4000
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+# App, in another terminal from the project folder
+npm install
+npm start                     # http://localhost:3000
+```
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+On first start the server creates the tables and loads the starter menu with its photos. Then, in the admin area (`http://localhost:3000/#/Admin`), set the pizzeria address in **Locale**: deliveries stay off until it is set.
 
-## Learn More
+## Documentation
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+`doc/piano-server-database.md` (Italian) describes the architecture, every business rule, the API, the data model, how to put the project online, the next steps and the table of all the decisions taken.
