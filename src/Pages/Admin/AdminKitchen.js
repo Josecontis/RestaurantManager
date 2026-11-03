@@ -5,7 +5,7 @@ import { ListRow } from "../../Components/ListRow/ListRow";
 import { TextField } from "../../Components/TextField/TextField";
 import { useAdminError } from "./useAdminError";
 
-// Kitchen capacity and limits per customer, shown under the opening hours
+// Kitchen capacity, notice before the first slot and limits per customer
 export const AdminKitchen = ({ onUnauthorized }) => {
   const [kitchen, setKitchen] = useState(null);
   const [error, setError, handleError] = useAdminError(onUnauthorized);
@@ -31,6 +31,7 @@ export const AdminKitchen = ({ onUnauthorized }) => {
           pizzasPerHour: parseInt(kitchen.pizzasPerHour, 10),
           maxDishesPerOrder: parseInt(kitchen.maxDishesPerOrder, 10),
           maxOrdersPerPhone: parseInt(kitchen.maxOrdersPerPhone, 10),
+          minNoticeMinutes: parseInt(kitchen.minNoticeMinutes, 10),
         })
       );
       setIsSaved(true);
@@ -44,7 +45,12 @@ export const AdminKitchen = ({ onUnauthorized }) => {
   const perSlot = Math.floor((parseInt(kitchen?.pizzasPerHour, 10) || 0) / 4);
 
   return (
-    <div className="admin-kitchen">
+    <div className="admin-section admin-kitchen">
+      <div className="admin-note">
+        Quante pizze può fare la cucina e i limiti per chi ritira o si fa
+        consegnare. Gli orari della settimana e le chiusure sono nella scheda
+        Locale.
+      </div>
       <div className="admin-list-title">Cucina e limiti</div>
       {error && <div className="admin-error">{error}</div>}
       {kitchen === null && !error && (
@@ -69,6 +75,24 @@ export const AdminKitchen = ({ onUnauthorized }) => {
                   change("pizzasPerHour", event.target.value)
                 }
               />
+            </ListRow>
+            <ListRow
+              title="Preavviso minimo"
+              note="Minuti di preparazione: il primo orario proposto al cliente è almeno questi minuti dopo l'ora attuale."
+            >
+              <TextField
+                className="admin-kitchen-number"
+                type="number"
+                min="0"
+                max="240"
+                required
+                aria-label="Preavviso minimo in minuti"
+                value={kitchen.minNoticeMinutes}
+                onChange={(event) =>
+                  change("minNoticeMinutes", event.target.value)
+                }
+              />
+              <span className="admin-note">minuti</span>
             </ListRow>
             <ListRow
               title="Pizze massime per ordine"

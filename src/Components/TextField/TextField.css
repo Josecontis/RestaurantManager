@@ -67,8 +67,9 @@
     outline: 2px solid var(--accent);
 }
 
-/* Native time pickers with light icons on the dark background */
-.text-field[type="time"] {
+/* Native time and date pickers with light icons on the dark background */
+.text-field[type="time"],
+.text-field[type="date"] {
     color-scheme: dark;
 }
 

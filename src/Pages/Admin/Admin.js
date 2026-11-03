@@ -4,21 +4,25 @@ import { Button } from "../../Components/Button/Button";
 import { AdminBrand } from "./AdminBrand";
 import { AdminDeliveries } from "./AdminDeliveries";
 import { AdminDrivers } from "./AdminDrivers";
-import { AdminHours } from "./AdminHours";
+import { AdminKitchen } from "./AdminKitchen";
 import { AdminLogin } from "./AdminLogin";
 import { AdminMenu } from "./AdminMenu";
 import { AdminOrders } from "./AdminOrders";
+import { AdminPlace } from "./AdminPlace";
 import { AdminTablets } from "./AdminTablets";
+import { AdminTakings } from "./AdminTakings";
 import "./Admin.css";
 
 const sections = [
   { label: "Ordini", component: AdminOrders },
   { label: "Menu", component: AdminMenu },
+  { label: "Incassi", component: AdminTakings },
   { label: "Consegne", component: AdminDeliveries },
   { label: "Driver", component: AdminDrivers },
-  { label: "Orari", component: AdminHours },
+  { label: "Cucina", component: AdminKitchen },
   { label: "Tablet", component: AdminTablets },
   { label: "Ristorante", component: AdminBrand },
+  { label: "Locale", component: AdminPlace },
 ];
 
 export const Admin = () => {
@@ -53,7 +57,7 @@ export const Admin = () => {
           Esci
         </Button>
       </div>
-      <ul className="tab-container">
+      <ul className="tab-container admin-tabs">
         {sections.map((item, index) => (
           <li
             key={index}

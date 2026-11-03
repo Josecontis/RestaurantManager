@@ -27,6 +27,22 @@
     margin-top: 25px;
 }
 
+/* Nine sections: when they do not fit, the bar scrolls sideways */
+.admin-tabs {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+
+.admin-tabs .tab-item {
+    flex-shrink: 0;
+}
+
+/* Inside the scrolling bar the line of the open section must not be cut */
+.admin-tabs .active::after {
+    bottom: 0;
+}
+
 .admin-toolbar {
     display: flex;
     justify-content: space-between;
@@ -203,6 +219,30 @@
 .admin-badge.admin-status-completato {
     background-color: #b0b5c126;
     color: #b0b5c1;
+}
+
+.admin-badge.admin-status-annullato {
+    background-color: #ff6b5a26;
+    color: #ff8a7a;
+}
+
+.admin-card-cancel {
+    width: 100%;
+    margin-top: 8px;
+}
+
+.admin-card-confirm {
+    margin-top: 12px;
+}
+
+.admin-card-confirm-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.admin-card-confirm-buttons .app-button {
+    flex: 1;
 }
 
 .admin-card-next {
@@ -462,6 +502,86 @@
     gap: 10px;
 }
 
+.admin-place {
+    max-width: 720px;
+}
+
+.admin-place .list-row-actions {
+    flex-shrink: 0;
+}
+
+.admin-place .admin-place-phone {
+    width: 200px;
+}
+
+.admin-place-address {
+    padding: 15px 0;
+    border-bottom: 1px solid #2e303f;
+}
+
+.admin-place-address .address-field {
+    margin-top: 10px;
+}
+
+.admin-hours-section .admin-hours {
+    margin-top: 10px;
+}
+
+.admin-closures-form {
+    display: grid;
+    grid-template-columns: 170px 170px 1fr auto;
+    align-items: end;
+    gap: 12px;
+    max-width: 720px;
+    margin-top: 15px;
+}
+
+.admin-closures .list-row-title::first-letter {
+    text-transform: uppercase;
+}
+
+.admin-closures-empty {
+    margin-top: 15px;
+}
+
+.admin-takings {
+    max-width: 720px;
+}
+
+.admin-takings-day {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.admin-takings-day .text-field {
+    width: 190px;
+}
+
+/* Collected, to collect and cancelled side by side */
+.admin-takings-summary {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+
+.admin-takings-summary .admin-card-main {
+    margin-top: 6px;
+}
+
+.admin-takings-amount {
+    font-size: 17px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.admin-takings-amount--cancelled {
+    color: #b0b5c1;
+    text-decoration: line-through;
+}
+
+.admin-takings-empty {
+    margin-top: 20px;
+}
+
 /* Own stacking context: the map layers stay under the menu and the suggestions */
 .delivery-map {
     position: relative;
@@ -559,6 +679,23 @@
         min-width: 0;
         padding: 10px 4px;
         font-size: 14px;
+    }
+
+    .admin-page .admin-tabs .tab-item {
+        flex: 0 0 auto;
+        padding: 10px 12px;
+    }
+
+    .admin-closures-form {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .admin-closures-reason {
+        grid-column: 1 / -1;
+    }
+
+    .admin-closures-form .app-button {
+        grid-column: 1 / -1;
     }
 
     .admin-login {

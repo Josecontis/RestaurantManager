@@ -6,7 +6,6 @@ import {
   getDrivers,
   saveAdminDelivery,
 } from "../../api";
-import { AddressField } from "../../Components/AddressField/AddressField";
 import { Button } from "../../Components/Button/Button";
 import { ListRow } from "../../Components/ListRow/ListRow";
 import { TextField } from "../../Components/TextField/TextField";
@@ -68,8 +67,12 @@ export const AdminDeliveries = ({ onUnauthorized }) => {
     return () => clearInterval(timer);
   }, [loadOrders]);
 
+  // Cancelled deliveries are not on the map
   const todayDeliveries = orders.filter(
-    (order) => order.orderType === "consegna" && isToday(order)
+    (order) =>
+      order.orderType === "consegna" &&
+      order.status !== "annullato" &&
+      isToday(order)
   );
   const mapDeliveries = todayDeliveries
     .filter((order) => order.customerLat !== null)
@@ -116,9 +119,6 @@ export const AdminDeliveries = ({ onUnauthorized }) => {
     setIsSaving(true);
     try {
       const saved = await saveAdminDelivery({
-        pizzeriaAddress: form.pizzeriaAddress,
-        pizzeriaLat: form.pizzeriaLat,
-        pizzeriaLon: form.pizzeriaLon,
         radiusKm: parseFloat(form.radiusKm),
         minOrder: parseFloat(form.minOrder),
         fees: form.fees.map((band) => ({
@@ -158,8 +158,8 @@ export const AdminDeliveries = ({ onUnauthorized }) => {
       {error && <div className="admin-error">{error}</div>}
       {settings && !center && (
         <div className="admin-error">
-          Le consegne sono ferme finché non salvi l'indirizzo della pizzeria qui
-          sotto.
+          Le consegne sono ferme finché non salvi l'indirizzo della pizzeria
+          nella scheda Locale.
         </div>
       )}
       <DeliveryMap
@@ -185,33 +185,11 @@ export const AdminDeliveries = ({ onUnauthorized }) => {
       {form && (
         <form className="admin-delivery-settings" onSubmit={save}>
           <div className="admin-list-title">Zona e costi</div>
+          <div className="admin-note">
+            Il centro della zona è l'indirizzo della pizzeria, che si sceglie
+            nella scheda Locale.
+          </div>
           <ul className="admin-list">
-            <li className="admin-delivery-address">
-              <div className="list-row-title">Indirizzo della pizzeria</div>
-              <div className="list-row-note">
-                Centro della zona: scegli l'indirizzo tra i suggerimenti.
-              </div>
-              <AddressField
-                placeholder="Via, numero e città della pizzeria"
-                value={form.pizzeriaAddress || ""}
-                center={center}
-                onChange={(text) => {
-                  change("pizzeriaAddress", text);
-                  setForm((current) => ({
-                    ...current,
-                    pizzeriaLat: null,
-                    pizzeriaLon: null,
-                  }));
-                }}
-                onSelect={(place) =>
-                  setForm((current) => ({
-                    ...current,
-                    pizzeriaLat: place.lat,
-                    pizzeriaLon: place.lon,
-                  }))
-                }
-              />
-            </li>
             <ListRow
               title="Raggio della zona"
               note="In linea d'aria dalla pizzeria: più lontano la consegna non si accetta."

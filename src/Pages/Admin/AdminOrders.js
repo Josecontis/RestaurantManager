@@ -6,6 +6,7 @@ import {
   getDrivers,
   getOrdersView,
   orderTypeLabels,
+  paymentLabels,
   rememberOrdersView,
   setOrderStatus,
 } from "../../api";
@@ -35,6 +36,7 @@ const statusLabels = {
   nuovo: "Nuovo",
   in_preparazione: "In preparazione",
   pronto: "Pronto",
+  annullato: "Annullato",
 };
 
 // The last status is named after the order type
@@ -47,8 +49,21 @@ const completedLabels = {
 export const statusLabel = (status, orderType) =>
   status === "completato" ? completedLabels[orderType] : statusLabels[status];
 
-// undefined for a completed order
-const nextStatus = (status) => STATUSES[STATUSES.indexOf(status) + 1];
+// undefined for a completed or cancelled order
+const nextStatus = (status) =>
+  status === "annullato" ? undefined : STATUSES[STATUSES.indexOf(status) + 1];
+
+// Completed and cancelled orders do not change any more
+export const isClosed = (order) =>
+  order.status === "completato" || order.status === "annullato";
+
+// "Paga con carta o bancomat"; at the table it is paid at the till
+export const paymentText = (order) =>
+  order.paymentMethod
+    ? `Paga con ${paymentLabels[order.paymentMethod].toLowerCase()}`
+    : order.orderType === "sul_posto"
+    ? "Paga in cassa"
+    : "Pagamento non indicato";
 
 // Two short tones made by the browser, no sound file needed.
 // Browsers play it only after a click on the page, for example the admin login.
@@ -79,6 +94,7 @@ export const isToday = (order) =>
 // Who works on which orders: the cook prepares all of them and serves the tables,
 // the cash desk hands over the pickups, the riders take the deliveries.
 // Cash desk and riders see only orders the cook has marked as ready.
+// Cancelled orders go under the done ones: the kitchen sees all of them.
 const VIEWS = [
   {
     key: "cucina",
@@ -91,7 +107,8 @@ const VIEWS = [
       order.status === "in_preparazione" ||
       (order.orderType === "sul_posto" && order.status === "pronto"),
     isDone: (order) =>
-      order.orderType === "sul_posto" && order.status === "completato",
+      (order.orderType === "sul_posto" && order.status === "completato") ||
+      order.status === "annullato",
   },
   {
     key: "cassa",
@@ -101,8 +118,7 @@ const VIEWS = [
     empty: "Nessun ritiro pronto.",
     isActive: (order) =>
       order.orderType === "ritiro" && order.status === "pronto",
-    isDone: (order) =>
-      order.orderType === "ritiro" && order.status === "completato",
+    isDone: (order) => order.orderType === "ritiro" && isClosed(order),
   },
   {
     key: "rider",
@@ -112,8 +128,7 @@ const VIEWS = [
     empty: "Nessuna consegna pronta.",
     isActive: (order) =>
       order.orderType === "consegna" && order.status === "pronto",
-    isDone: (order) =>
-      order.orderType === "consegna" && order.status === "completato",
+    isDone: (order) => order.orderType === "consegna" && isClosed(order),
   },
 ];
 
@@ -171,14 +186,16 @@ const DriverDropdown = ({ order, drivers, isBusy, onChange }) => {
   );
 };
 
-// One order; the driver can be chosen only where the riders work
+// One order; the driver can be chosen only where the riders work.
+// Cancelling asks a second tap, so a slip of the finger does not cancel.
 const OrderCard = ({ order, drivers, canChooseDriver, isBusy, onDriver, onStatus }) => {
   const driver = drivers.find((item) => item.id === order.driverId);
+  const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
   return (
     <div
       className={
         "admin-card admin-order-card" +
-        (order.status === "completato" ? " admin-card--done" : "")
+        (isClosed(order) ? " admin-card--done" : "")
       }
     >
       <div className="admin-order-body">
@@ -202,6 +219,7 @@ const OrderCard = ({ order, drivers, canChooseDriver, isBusy, onDriver, onStatus
       {order.customerAddress && (
         <div className="admin-card-detail">{order.customerAddress}</div>
       )}
+      <div className="admin-card-detail">{paymentText(order)}</div>
       {order.orderType === "consegna" && canChooseDriver && (
         <div className="admin-card-driver">
           <DriverDropdown
@@ -242,7 +260,7 @@ const OrderCard = ({ order, drivers, canChooseDriver, isBusy, onDriver, onStatus
         <span>{formatPrice(order.total)}</span>
       </div>
       </div>
-      {nextStatus(order.status) && (
+      {nextStatus(order.status) && !isConfirmingCancel && (
         <Button
           className="admin-card-next"
           onClick={() => onStatus(order, nextStatus(order.status))}
@@ -250,6 +268,38 @@ const OrderCard = ({ order, drivers, canChooseDriver, isBusy, onDriver, onStatus
           Segna come{" "}
           {statusLabel(nextStatus(order.status), order.orderType).toLowerCase()}
         </Button>
+      )}
+      {!isClosed(order) && !isConfirmingCancel && (
+        <Button
+          variant="secondary"
+          className="admin-card-cancel"
+          onClick={() => setIsConfirmingCancel(true)}
+        >
+          Annulla ordine
+        </Button>
+      )}
+      {isConfirmingCancel && (
+        <div className="admin-card-confirm">
+          <div className="admin-note">
+            Annullare l'ordine #{order.id}? Non si può tornare indietro.
+          </div>
+          <div className="admin-card-confirm-buttons">
+            <Button
+              onClick={() => {
+                setIsConfirmingCancel(false);
+                onStatus(order, "annullato");
+              }}
+            >
+              Sì, annulla
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setIsConfirmingCancel(false)}
+            >
+              No
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -307,13 +357,14 @@ export const AdminOrders = ({ onUnauthorized }) => {
     }
   };
 
-  // A driver already out with another delivery at the same time
+  // A driver already out with another delivery at the same time; a cancelled one does not count
   const isBusy = (driver, order) =>
     orders.some(
       (other) =>
         other.id !== order.id &&
         other.driverId === driver.id &&
-        other.scheduledAt === order.scheduledAt
+        other.scheduledAt === order.scheduledAt &&
+        other.status !== "annullato"
     );
 
   // New orders appear without reloading the page
@@ -399,7 +450,7 @@ export const AdminOrders = ({ onUnauthorized }) => {
       {doneOrders.length !== 0 && (
         <>
           <div className="admin-list-title admin-done-title">
-            Completati oggi
+            Completati e annullati oggi
           </div>
           <div className="admin-grid">
             {doneOrders.map((order) => (

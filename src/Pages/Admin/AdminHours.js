@@ -1,21 +1,11 @@
 import { useEffect, useState } from "react";
-import { getOpeningHours, saveOpeningHours } from "../../api";
+import { WEEKDAYS, getOpeningHours, saveOpeningHours } from "../../api";
 import { Button } from "../../Components/Button/Button";
 import { ListRow } from "../../Components/ListRow/ListRow";
 import { TextField } from "../../Components/TextField/TextField";
-import { AdminKitchen } from "./AdminKitchen";
 import { useAdminError } from "./useAdminError";
 
-const WEEKDAYS = [
-  "Lunedì",
-  "Martedì",
-  "Mercoledì",
-  "Giovedì",
-  "Venerdì",
-  "Sabato",
-  "Domenica",
-];
-
+// Weekly pickup and delivery hours, shown in the Locale section
 export const AdminHours = ({ onUnauthorized }) => {
   const [week, setWeek] = useState(null);
   const [error, setError, handleError] = useAdminError(onUnauthorized);
@@ -50,7 +40,8 @@ export const AdminHours = ({ onUnauthorized }) => {
   };
 
   return (
-    <div className="admin-section">
+    <div className="admin-hours-section">
+      <div className="admin-list-title">Orari</div>
       <div className="admin-note">
         Gli orari indicano la prima e l'ultima fascia prenotabile per ritiro e
         consegna, ogni 15 minuti. Gli ordini da mangiare sul posto non
@@ -119,7 +110,6 @@ export const AdminHours = ({ onUnauthorized }) => {
           </div>
         </form>
       )}
-      <AdminKitchen onUnauthorized={onUnauthorized} />
     </div>
   );
 };
