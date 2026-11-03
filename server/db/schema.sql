@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS dishes (
   image_url TEXT
 );
 
+-- A hidden dish stays in the admin area and in past orders, not in the customers' menu
+ALTER TABLE dishes ADD COLUMN IF NOT EXISTS is_visible BOOLEAN NOT NULL DEFAULT true;
+
 CREATE TABLE IF NOT EXISTS tablets (
   id SERIAL PRIMARY KEY,
   table_number INTEGER NOT NULL CHECK (table_number > 0),

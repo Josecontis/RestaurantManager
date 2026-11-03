@@ -11,14 +11,14 @@ INSERT INTO categories (name, position) VALUES
 INSERT INTO dishes (category_id, name, description, price, allergens)
 SELECT categories.id, pizza.name, pizza.description, pizza.price, pizza.allergens
 FROM categories, (VALUES
-  (1, 'Margherita', 'Pomodoro San Marzano, mozzarella fior di latte, basilico fresco e olio extravergine d''oliva.', 6.00, 'Glutine, Lattosio'),
+  (1, 'Margherita', 'Pomodoro San Marzano, mozzarella fior di latte, basilico fresco e olio extravergine d''oliva.', 6.00, 'Glutine, Latte'),
   (2, 'Marinara', 'Pomodoro, aglio, origano e olio extravergine d''oliva.', 5.00, 'Glutine'),
-  (3, 'Diavola', 'Pomodoro, mozzarella fior di latte e salame piccante.', 7.50, 'Glutine, Lattosio'),
-  (4, 'Capricciosa', 'Pomodoro, mozzarella, prosciutto cotto, funghi, carciofini e olive nere.', 8.50, 'Glutine, Lattosio'),
-  (5, 'Quattro Formaggi', 'Mozzarella, gorgonzola, fontina e parmigiano reggiano.', 8.00, 'Glutine, Lattosio'),
-  (6, 'Prosciutto e Funghi', 'Pomodoro, mozzarella, prosciutto cotto e funghi champignon.', 7.50, 'Glutine, Lattosio'),
-  (7, 'Bufalina', 'Pomodoro, mozzarella di bufala campana, basilico e olio a crudo.', 8.50, 'Glutine, Lattosio'),
-  (8, 'Ortolana', 'Pomodoro, mozzarella, zucchine, melanzane e peperoni grigliati.', 7.50, 'Glutine, Lattosio')
+  (3, 'Diavola', 'Pomodoro, mozzarella fior di latte e salame piccante.', 7.50, 'Glutine, Latte'),
+  (4, 'Capricciosa', 'Pomodoro, mozzarella, prosciutto cotto, funghi, carciofini e olive nere.', 8.50, 'Glutine, Latte'),
+  (5, 'Quattro Formaggi', 'Mozzarella, gorgonzola, fontina e parmigiano reggiano.', 8.00, 'Glutine, Latte'),
+  (6, 'Prosciutto e Funghi', 'Pomodoro, mozzarella, prosciutto cotto e funghi champignon.', 7.50, 'Glutine, Latte'),
+  (7, 'Bufalina', 'Pomodoro, mozzarella di bufala campana, basilico e olio a crudo.', 8.50, 'Glutine, Latte'),
+  (8, 'Ortolana', 'Pomodoro, mozzarella, zucchine, melanzane e peperoni grigliati.', 7.50, 'Glutine, Latte')
 ) AS pizza (position, name, description, price, allergens)
 WHERE categories.name = 'Pizze'
 ORDER BY pizza.position;

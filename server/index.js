@@ -37,6 +37,26 @@ const ORDER_STATUSES = ["nuovo", "in_preparazione", "pronto", "completato"];
 const MAX_ITEMS = 50;
 const MAX_QUANTITY = 50;
 const MAX_TABLE = 999;
+const MAX_ID = 2147483647;
+
+// The 14 allergens that EU law (Reg. 1169/2011) asks to declare, in the law's order.
+// Saved in a dish as text, like "Glutine, Latte".
+const ALLERGENS = [
+  "Glutine",
+  "Crostacei",
+  "Uova",
+  "Pesce",
+  "Arachidi",
+  "Soia",
+  "Latte",
+  "Frutta a guscio",
+  "Sedano",
+  "Senape",
+  "Sesamo",
+  "Solfiti",
+  "Lupini",
+  "Molluschi",
+];
 
 // Errors whose message is shown to the user
 class RequestError extends Error {
@@ -89,7 +109,7 @@ app.get("/api/health", async (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Categories with at least one dish, each with its dishes
+// Categories with at least one visible dish, each with its visible dishes
 app.get("/api/menu", async (req, res) => {
   const { rows } = await query(
     `SELECT categories.id, categories.name,
@@ -102,7 +122,8 @@ app.get("/api/menu", async (req, res) => {
          'ingredients', dishes.ingredients,
          'imageUrl', dishes.image_url
        ) ORDER BY dishes.id) AS dishes
-     FROM categories JOIN dishes ON dishes.category_id = categories.id
+     FROM categories
+     JOIN dishes ON dishes.category_id = categories.id AND dishes.is_visible
      GROUP BY categories.id
      ORDER BY categories.position`
   );
@@ -227,7 +248,7 @@ app.post("/api/orders", async (req, res) => {
     );
   }
   const { rows: dishes } = await query(
-    "SELECT id, price FROM dishes WHERE id = ANY($1::int[])",
+    "SELECT id, price FROM dishes WHERE id = ANY($1::int[]) AND is_visible",
     [order.items.map((item) => item.dishId)]
   );
   const prices = new Map(
@@ -701,6 +722,311 @@ app.delete("/api/admin/images/:key", requireAdmin, async (req, res) => {
     }
     await client.query("DELETE FROM images WHERE key = $1", [key]);
   });
+  res.status(204).end();
+});
+
+// Postgres error codes
+const UNIQUE_VIOLATION = "23505";
+const FOREIGN_KEY_VIOLATION = "23503";
+
+// Every category, also the empty ones, and every dish, also the hidden ones
+app.get("/api/admin/menu", requireAdmin, async (req, res) => {
+  const { rows: categories } = await query(
+    `SELECT categories.id, categories.name,
+       COUNT(dishes.id)::int AS "dishCount"
+     FROM categories
+     LEFT JOIN dishes ON dishes.category_id = categories.id
+     GROUP BY categories.id
+     ORDER BY categories.position, categories.id`
+  );
+  const { rows: dishes } = await query(
+    `SELECT id, category_id AS "categoryId", name, description,
+       price::float8 AS price, allergens, ingredients,
+       image_url AS "imageUrl", is_visible AS "isVisible"
+     FROM dishes
+     ORDER BY id`
+  );
+  res.json({
+    categories,
+    dishes: dishes.map((dish) => ({
+      ...dish,
+      allergens: dish.allergens
+        .split(",")
+        .map((allergen) => allergen.trim())
+        .filter(Boolean),
+    })),
+    allergens: ALLERGENS,
+  });
+});
+
+const categoryName = (body) => {
+  const name = text(body?.name, 2, 40);
+  if (!name) {
+    throw new RequestError("Il nome della categoria va da 2 a 40 caratteri");
+  }
+  return name;
+};
+
+// "Pizze" and "pizze" would be two tabs with the same name
+const checkCategoryName = async (name, id = 0) => {
+  const { rows } = await query(
+    "SELECT 1 FROM categories WHERE lower(name) = lower($1) AND id <> $2",
+    [name, id]
+  );
+  if (rows.length !== 0) {
+    throw new RequestError("Esiste già una categoria con questo nome", 409);
+  }
+};
+
+const sameCategoryName = (error) => {
+  if (error.code === UNIQUE_VIOLATION) {
+    throw new RequestError("Esiste già una categoria con questo nome", 409);
+  }
+  throw error;
+};
+
+// A new category goes last
+app.post("/api/admin/categories", requireAdmin, async (req, res) => {
+  const name = categoryName(req.body);
+  await checkCategoryName(name);
+  const { rows } = await query(
+    `INSERT INTO categories (name, position)
+     VALUES ($1, (SELECT COALESCE(MAX(position), 0) + 1 FROM categories))
+     RETURNING id`,
+    [name]
+  ).catch(sameCategoryName);
+  res.status(201).json({ id: rows[0].id, name });
+});
+
+// The ids of all the categories in the new order: it is the order of the menu tabs
+app.put("/api/admin/categories/order", requireAdmin, async (req, res) => {
+  const ids = Array.isArray(req.body?.ids)
+    ? req.body.ids.map((id) => integer(id, 1, MAX_ID))
+    : [];
+  const { rows } = await query("SELECT id FROM categories");
+  if (
+    ids.length !== rows.length ||
+    new Set(ids).size !== ids.length ||
+    rows.some((row) => !ids.includes(row.id))
+  ) {
+    throw new RequestError(
+      "Le categorie sono cambiate nel frattempo: ricarica la pagina",
+      409
+    );
+  }
+  await transaction(async (client) => {
+    for (const [index, id] of ids.entries()) {
+      await client.query("UPDATE categories SET position = $1 WHERE id = $2", [
+        index + 1,
+        id,
+      ]);
+    }
+  });
+  res.status(204).end();
+});
+
+app.put("/api/admin/categories/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Categoria non valida");
+  }
+  const name = categoryName(req.body);
+  await checkCategoryName(name, id);
+  const { rowCount } = await query(
+    "UPDATE categories SET name = $1 WHERE id = $2",
+    [name, id]
+  ).catch(sameCategoryName);
+  if (rowCount === 0) {
+    throw new RequestError("Categoria non trovata", 404);
+  }
+  res.status(204).end();
+});
+
+// Only an empty category: its dishes, also the hidden ones, go elsewhere first
+app.delete("/api/admin/categories/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Categoria non valida");
+  }
+  const notEmpty = () => {
+    throw new RequestError(
+      "La categoria ha ancora dei piatti, anche nascosti: spostali in un'altra categoria o eliminali prima",
+      409
+    );
+  };
+  const { rows } = await query(
+    "SELECT 1 FROM dishes WHERE category_id = $1 LIMIT 1",
+    [id]
+  );
+  if (rows.length !== 0) {
+    notEmpty();
+  }
+  await query("DELETE FROM categories WHERE id = $1", [id]).catch((error) =>
+    // A dish added in the meantime
+    error.code === FOREIGN_KEY_VIOLATION ? notEmpty() : Promise.reject(error)
+  );
+  res.status(204).end();
+});
+
+// Name, category, price, description, ingredients, allergens and visibility of a dish
+const readDish = (body = {}) => {
+  const name = text(body.name, 2, 60);
+  if (!name) {
+    throw new RequestError("Il nome del piatto va da 2 a 60 caratteri");
+  }
+  const categoryId = integer(body.categoryId, 1, MAX_ID);
+  if (!categoryId) {
+    throw new RequestError("Scegli la categoria");
+  }
+  const price = decimal(body.price, 0.1, 500);
+  if (price === null || Math.abs(price * 100 - Math.round(price * 100)) > 1e-6) {
+    throw new RequestError("Il prezzo va da 0,10 a 500 euro, al massimo con i centesimi");
+  }
+  const description =
+    typeof body.description === "string" ? body.description.trim() : null;
+  if (description === null || description.length > 300) {
+    throw new RequestError("La descrizione può avere al massimo 300 caratteri");
+  }
+  // "pomodoro,mozzarella , basilico" -> "pomodoro, mozzarella, basilico"
+  const ingredients =
+    typeof body.ingredients === "string"
+      ? body.ingredients
+          .split(",")
+          .map((ingredient) => ingredient.trim())
+          .filter(Boolean)
+          .join(", ")
+      : null;
+  if (ingredients === null || ingredients.length > 500) {
+    throw new RequestError("Gli ingredienti possono avere al massimo 500 caratteri");
+  }
+  if (
+    !Array.isArray(body.allergens) ||
+    body.allergens.some((allergen) => !ALLERGENS.includes(allergen))
+  ) {
+    throw new RequestError("Allergeni non validi");
+  }
+  if (typeof body.isVisible !== "boolean") {
+    throw new RequestError("Richiesta non valida");
+  }
+  return {
+    name,
+    categoryId,
+    price: Math.round(price * 100) / 100,
+    description,
+    ingredients: ingredients || null,
+    allergens: ALLERGENS.filter((allergen) => body.allergens.includes(allergen)).join(", "),
+    isVisible: body.isVisible,
+  };
+};
+
+// The category exists and has no other dish with the same name
+const checkDish = async (dish, id = 0) => {
+  const { rows: categories } = await query(
+    "SELECT 1 FROM categories WHERE id = $1",
+    [dish.categoryId]
+  );
+  if (categories.length === 0) {
+    throw new RequestError("Categoria non trovata", 404);
+  }
+  const { rows: sameName } = await query(
+    `SELECT 1 FROM dishes
+     WHERE category_id = $1 AND lower(name) = lower($2) AND id <> $3`,
+    [dish.categoryId, dish.name, id]
+  );
+  if (sameName.length !== 0) {
+    throw new RequestError(
+      "In questa categoria c'è già un piatto con questo nome",
+      409
+    );
+  }
+};
+
+const dishValues = (dish) => [
+  dish.categoryId,
+  dish.name,
+  dish.description,
+  dish.price,
+  dish.allergens,
+  dish.ingredients,
+  dish.isVisible,
+];
+
+// The photo is sent afterwards, with the id of the new dish
+app.post("/api/admin/dishes", requireAdmin, async (req, res) => {
+  const dish = readDish(req.body);
+  await checkDish(dish);
+  const { rows } = await query(
+    `INSERT INTO dishes (category_id, name, description, price, allergens,
+       ingredients, is_visible)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id`,
+    dishValues(dish)
+  );
+  res.status(201).json({ id: rows[0].id });
+});
+
+// Past orders keep the price they were paid with, but show the new name
+app.put("/api/admin/dishes/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Piatto non valido");
+  }
+  const dish = readDish(req.body);
+  await checkDish(dish, id);
+  const { rowCount } = await query(
+    `UPDATE dishes SET category_id = $1, name = $2, description = $3,
+       price = $4, allergens = $5, ingredients = $6, is_visible = $7
+     WHERE id = $8`,
+    [...dishValues(dish), id]
+  );
+  if (rowCount === 0) {
+    throw new RequestError("Piatto non trovato", 404);
+  }
+  res.status(204).end();
+});
+
+// Shows or hides a dish in the customers' menu
+app.patch("/api/admin/dishes/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id || typeof req.body?.isVisible !== "boolean") {
+    throw new RequestError("Richiesta non valida");
+  }
+  const { rowCount } = await query(
+    "UPDATE dishes SET is_visible = $1 WHERE id = $2",
+    [req.body.isVisible, id]
+  );
+  if (rowCount === 0) {
+    throw new RequestError("Piatto non trovato", 404);
+  }
+  res.status(204).end();
+});
+
+// Only a dish never ordered: past orders show the name of their dishes
+app.delete("/api/admin/dishes/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Piatto non valido");
+  }
+  const ordered = () => {
+    throw new RequestError(
+      "Questo piatto è in ordini già fatti e non si può eliminare: togli la spunta \"Visibile nel menu dei clienti\", così resta solo nell'area admin",
+      409
+    );
+  };
+  await transaction(async (client) => {
+    const { rows } = await client.query(
+      "SELECT 1 FROM order_items WHERE dish_id = $1 LIMIT 1",
+      [id]
+    );
+    if (rows.length !== 0) {
+      ordered();
+    }
+    await client.query("DELETE FROM dishes WHERE id = $1", [id]);
+    await client.query("DELETE FROM images WHERE key = $1", [`dish-${id}`]);
+  }).catch((error) =>
+    // An order arrived in the meantime
+    error.code === FOREIGN_KEY_VIOLATION ? ordered() : Promise.reject(error)
+  );
   res.status(204).end();
 });
 

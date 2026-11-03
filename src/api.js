@@ -260,6 +260,41 @@ export const uploadImage = (key, image) =>
 export const removeImage = (key) =>
   adminRequest(`/api/admin/images/${key}`, { method: "DELETE" });
 
+// { categories: [{ id, name, dishCount }], allergens: [names],
+//   dishes: [{ id, categoryId, name, description, price, allergens: [names],
+//   ingredients, imageUrl, isVisible }] }, hidden dishes and empty categories too
+export const getAdminMenu = () => adminRequest("/api/admin/menu");
+
+export const addCategory = (name) =>
+  adminRequest("/api/admin/categories", { method: "POST", body: { name } });
+
+export const renameCategory = (id, name) =>
+  adminRequest(`/api/admin/categories/${id}`, { method: "PUT", body: { name } });
+
+// ids of all the categories, in the order of the menu tabs
+export const saveCategoryOrder = (ids) =>
+  adminRequest("/api/admin/categories/order", { method: "PUT", body: { ids } });
+
+export const removeCategory = (id) =>
+  adminRequest(`/api/admin/categories/${id}`, { method: "DELETE" });
+
+// dish: { categoryId, name, description, price, ingredients, allergens: [names], isVisible };
+// returns { id }
+export const addDish = (dish) =>
+  adminRequest("/api/admin/dishes", { method: "POST", body: dish });
+
+export const saveDish = (id, dish) =>
+  adminRequest(`/api/admin/dishes/${id}`, { method: "PUT", body: dish });
+
+export const setDishVisible = (id, isVisible) =>
+  adminRequest(`/api/admin/dishes/${id}`, {
+    method: "PATCH",
+    body: { isVisible },
+  });
+
+export const removeDish = (id) =>
+  adminRequest(`/api/admin/dishes/${id}`, { method: "DELETE" });
+
 // { pizzeriaAddress, pizzeriaLat, pizzeriaLon, radiusKm, minOrder, fees }
 export const getAdminDelivery = () => adminRequest("/api/admin/delivery");
 
