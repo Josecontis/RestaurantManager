@@ -25,7 +25,12 @@ import {
   isImage,
   saveImage,
 } from "./images.js";
-import { TIME_ZONE, availableSlots, slotCapacity } from "./slots.js";
+import {
+  TIME_ZONE,
+  availableSlots,
+  slotCapacity,
+  todayClosure,
+} from "./slots.js";
 
 const PORT = process.env.PORT || 4000;
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "http://localhost:3000")
@@ -33,7 +38,15 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "http://localhost:3000")
   .map((origin) => origin.trim());
 
 const ORDER_TYPES = ["sul_posto", "ritiro", "consegna"];
-const ORDER_STATUSES = ["nuovo", "in_preparazione", "pronto", "completato"];
+const ORDER_STATUSES = [
+  "nuovo",
+  "in_preparazione",
+  "pronto",
+  "completato",
+  "annullato",
+];
+// How the customer pays a pickup or a delivery; at the table it is paid at the till
+const PAYMENT_METHODS = ["contanti", "carta"];
 const MAX_ITEMS = 50;
 const MAX_QUANTITY = 50;
 const MAX_TABLE = 999;
@@ -96,6 +109,28 @@ const timeOfDay = (value) =>
     ? value
     : null;
 
+// "YYYY-MM-DD" of a real day
+const calendarDay = (value) =>
+  typeof value === "string" &&
+  /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) &&
+  !isNaN(new Date(`${value}T00:00:00Z`)) &&
+  new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+    ? value
+    : null;
+
+// Today in Italian time, as "YYYY-MM-DD"
+const today = () =>
+  new Date().toLocaleDateString("sv-SE", { timeZone: TIME_ZONE });
+
+// The end of the messages that send the customer to the phone
+const callUs = (phone) =>
+  phone ? `chiama la pizzeria al ${phone}` : "chiama la pizzeria";
+
+const acceptedPayments = (settings) =>
+  PAYMENT_METHODS.filter((method) =>
+    method === "contanti" ? settings.acceptsCash : settings.acceptsCard
+  );
+
 const app = express();
 // Proxies between the internet and the server (Render has some): with the right number
 // req.ip is the visitor's address, used to lock the admin login. 0 on the PC.
@@ -142,9 +177,12 @@ app.get("/api/slots", async (req, res) => {
   if (!orderType || !dishes) {
     throw new RequestError("Richiesta non valida");
   }
+  const closure = await todayClosure();
   res.json({
     slots: await availableSlots(orderType, dishes),
     maxDishes: await slotCapacity(),
+    // { reason } when today is a closing day
+    closure,
   });
 });
 
@@ -160,6 +198,7 @@ const readOrder = async (req) => {
     customerLat: null,
     customerLon: null,
     scheduledAt: null,
+    paymentMethod: null,
   };
   if (!order.orderType) {
     throw new RequestError("Tipo di ordine non valido");
@@ -209,6 +248,13 @@ const readOrder = async (req) => {
   if (!order.customerPhone) {
     throw new RequestError("Inserisci un numero di telefono valido");
   }
+  // Checked against the methods the restaurant accepts when the order is saved
+  order.paymentMethod = PAYMENT_METHODS.includes(body.paymentMethod)
+    ? body.paymentMethod
+    : null;
+  if (!order.paymentMethod) {
+    throw new RequestError("Scegli come pagare");
+  }
   if (order.orderType === "consegna") {
     order.customerAddress = text(body.customerAddress, 5, 200);
     if (!order.customerAddress) {
@@ -235,16 +281,27 @@ app.post("/api/orders", async (req, res) => {
   const order = await readOrder(req);
   const { rows: limits } = await query(
     `SELECT max_dishes_per_order AS "maxDishes",
-       max_orders_per_phone AS "maxOrdersPerPhone"
+       max_orders_per_phone AS "maxOrdersPerPhone",
+       pizzeria_phone AS phone,
+       accepts_cash AS "acceptsCash",
+       accepts_card AS "acceptsCard"
      FROM settings`
   );
+  if (
+    order.paymentMethod &&
+    !acceptedPayments(limits[0]).includes(order.paymentMethod)
+  ) {
+    throw new RequestError(
+      "Questo metodo di pagamento non è accettato: scegline un altro"
+    );
+  }
   // A big table can always order: the limit is for pickup and delivery
   if (
     order.orderType !== "sul_posto" &&
     dishCount(order.items) > limits[0].maxDishes
   ) {
     throw new RequestError(
-      `Puoi ordinare al massimo ${limits[0].maxDishes} pizze: per ordini più grandi chiama la pizzeria`
+      `Puoi ordinare al massimo ${limits[0].maxDishes} pizze: per ordini più grandi ${callUs(limits[0].phone)}`
     );
   }
   const { rows: dishes } = await query(
@@ -304,16 +361,16 @@ app.post("/api/orders", async (req, res) => {
       }
     }
     if (order.customerPhone) {
-      // Orders of today, in Italian time, with the same number
+      // Orders of today, in Italian time, with the same number; cancelled ones do not count
       const { rows: sameDay } = await client.query(
         `SELECT COUNT(*)::int AS count FROM orders
-         WHERE customer_phone = $1
+         WHERE customer_phone = $1 AND status <> 'annullato'
            AND created_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2`,
         [order.customerPhone, TIME_ZONE]
       );
       if (sameDay[0].count >= limits[0].maxOrdersPerPhone) {
         throw new RequestError(
-          "Con questo numero sono già stati fatti troppi ordini oggi: per altri ordini chiama la pizzeria",
+          `Con questo numero sono già stati fatti troppi ordini oggi: per altri ordini ${callUs(limits[0].phone)}`,
           429
         );
       }
@@ -321,8 +378,8 @@ app.post("/api/orders", async (req, res) => {
     const { rows } = await client.query(
       `INSERT INTO orders (order_type, tablet_id, table_number, customer_name,
          customer_phone, customer_address, scheduled_at, total, customer_lat,
-         customer_lon, delivery_km, delivery_fee)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         customer_lon, delivery_km, delivery_fee, payment_method)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING id`,
       [
         order.orderType,
@@ -337,6 +394,7 @@ app.post("/api/orders", async (req, res) => {
         order.customerLon,
         delivery.km,
         deliveryCents / 100,
+        order.paymentMethod,
       ]
     );
     for (const item of order.items) {
@@ -452,11 +510,8 @@ app.post("/api/admin/logout", requireAdmin, async (req, res) => {
   res.status(204).end();
 });
 
-// Orders still to complete first, the most urgent on top (pickup or delivery time,
-// arrival time for orders at the table); completed orders below, the latest first
-app.get("/api/admin/orders", requireAdmin, async (req, res) => {
-  const { rows } = await query(
-    `SELECT orders.id,
+// An order as the admin area shows it, with its dishes
+const ORDER_FIELDS = `orders.id,
        orders.order_type AS "orderType",
        orders.status,
        orders.table_number AS "tableNumber",
@@ -470,6 +525,7 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
        orders.delivery_km::float8 AS "deliveryKm",
        orders.delivery_fee::float8 AS "deliveryFee",
        orders.total::float8 AS total,
+       orders.payment_method AS "paymentMethod",
        orders.created_at AS "createdAt",
        json_agg(json_build_object(
          'name', dishes.name,
@@ -478,10 +534,17 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
        ) ORDER BY order_items.id) AS items
      FROM orders
      JOIN order_items ON order_items.order_id = orders.id
-     JOIN dishes ON dishes.id = order_items.dish_id
+     JOIN dishes ON dishes.id = order_items.dish_id`;
+
+// Orders still to complete first, the most urgent on top (pickup or delivery time,
+// arrival time for orders at the table); completed and cancelled orders below,
+// the latest first
+app.get("/api/admin/orders", requireAdmin, async (req, res) => {
+  const { rows } = await query(
+    `SELECT ${ORDER_FIELDS}
      GROUP BY orders.id
-     ORDER BY orders.status = 'completato',
-       CASE WHEN orders.status <> 'completato'
+     ORDER BY orders.status IN ('completato', 'annullato'),
+       CASE WHEN orders.status NOT IN ('completato', 'annullato')
          THEN COALESCE(orders.scheduled_at, orders.created_at) END,
        COALESCE(orders.scheduled_at, orders.created_at) DESC,
        orders.id
@@ -490,17 +553,29 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
   res.json(rows);
 });
 
+// A cancelled order cannot change any more; a completed one cannot be cancelled
 app.put("/api/admin/orders/:id/status", requireAdmin, async (req, res) => {
   const id = integer(Number(req.params.id), 1, 2147483647);
   if (!id || !ORDER_STATUSES.includes(req.body?.status)) {
     throw new RequestError("Richiesta non valida");
   }
   const { rowCount } = await query(
-    "UPDATE orders SET status = $1 WHERE id = $2",
+    `UPDATE orders SET status = $1
+     WHERE id = $2 AND status <> 'annullato'
+       AND ($1 <> 'annullato' OR status <> 'completato')`,
     [req.body.status, id]
   );
   if (rowCount === 0) {
-    throw new RequestError("Ordine non trovato", 404);
+    const { rows } = await query("SELECT status FROM orders WHERE id = $1", [id]);
+    if (rows.length === 0) {
+      throw new RequestError("Ordine non trovato", 404);
+    }
+    throw new RequestError(
+      rows[0].status === "annullato"
+        ? "Questo ordine è stato annullato"
+        : "Un ordine completato non si può annullare",
+      409
+    );
   }
   res.status(204).end();
 });
@@ -530,7 +605,8 @@ app.put("/api/admin/orders/:id/driver", requireAdmin, async (req, res) => {
     }
     const { rows: busy } = await query(
       `SELECT 1 FROM orders
-       WHERE driver_id = $1 AND id <> $2 AND scheduled_at = $3`,
+       WHERE driver_id = $1 AND id <> $2 AND scheduled_at = $3
+         AND status <> 'annullato'`,
       [driverId, id, orders[0].scheduled_at]
     );
     if (busy.length !== 0) {
@@ -600,10 +676,9 @@ app.get("/api/admin/delivery", requireAdmin, async (req, res) => {
   res.json(await deliverySettings());
 });
 
-// The pizzeria address comes from the suggestions, like the customers' ones
+// The pizzeria address is saved with the contacts, in the Locale section
 app.put("/api/admin/delivery", requireAdmin, async (req, res) => {
   const body = req.body || {};
-  const pizzeriaAddress = text(body.pizzeriaAddress, 5, 200);
   const radiusKm = decimal(body.radiusKm, 0.5, 50);
   const minOrder = decimal(body.minOrder, 0, 500);
   const fees = Array.isArray(body.fees)
@@ -612,9 +687,6 @@ app.put("/api/admin/delivery", requireAdmin, async (req, res) => {
         fee: decimal(band?.fee, 0, 50),
       }))
     : [];
-  if (!pizzeriaAddress || !isInItaly(body.pizzeriaLat, body.pizzeriaLon)) {
-    throw new RequestError("Scegli l'indirizzo della pizzeria dai suggerimenti");
-  }
   if (radiusKm === null) {
     throw new RequestError("Il raggio va da 0,5 a 50 km");
   }
@@ -634,17 +706,9 @@ app.put("/api/admin/delivery", requireAdmin, async (req, res) => {
     throw new RequestError("Le fasce di costo vanno messe dalla più vicina alla più lontana");
   }
   await query(
-    `UPDATE settings SET pizzeria_address = $1, pizzeria_lat = $2,
-       pizzeria_lon = $3, delivery_radius_km = $4, delivery_min_order = $5,
-       delivery_fees = $6`,
-    [
-      pizzeriaAddress,
-      body.pizzeriaLat,
-      body.pizzeriaLon,
-      radiusKm,
-      minOrder,
-      JSON.stringify(fees),
-    ]
+    `UPDATE settings SET delivery_radius_km = $1, delivery_min_order = $2,
+       delivery_fees = $3`,
+    [radiusKm, minOrder, JSON.stringify(fees)]
   );
   res.json(await deliverySettings());
 });
@@ -1034,7 +1098,8 @@ const kitchenSettings = async () => {
   const { rows } = await query(
     `SELECT pizzas_per_hour AS "pizzasPerHour",
        max_dishes_per_order AS "maxDishesPerOrder",
-       max_orders_per_phone AS "maxOrdersPerPhone"
+       max_orders_per_phone AS "maxOrdersPerPhone",
+       min_notice_minutes AS "minNoticeMinutes"
      FROM settings`
   );
   return rows[0];
@@ -1048,6 +1113,7 @@ app.put("/api/admin/kitchen", requireAdmin, async (req, res) => {
   const pizzasPerHour = integer(req.body?.pizzasPerHour, 4, 400);
   const maxDishesPerOrder = integer(req.body?.maxDishesPerOrder, 1, 100);
   const maxOrdersPerPhone = integer(req.body?.maxOrdersPerPhone, 1, 50);
+  const minNoticeMinutes = integer(req.body?.minNoticeMinutes, 0, 240);
   if (!pizzasPerHour) {
     throw new RequestError("Le pizze all'ora vanno da 4 a 400");
   }
@@ -1057,12 +1123,160 @@ app.put("/api/admin/kitchen", requireAdmin, async (req, res) => {
   if (!maxOrdersPerPhone) {
     throw new RequestError("Gli ordini al giorno per telefono vanno da 1 a 50");
   }
+  if (minNoticeMinutes === null) {
+    throw new RequestError("Il preavviso va da 0 a 240 minuti");
+  }
   await query(
     `UPDATE settings SET pizzas_per_hour = $1, max_dishes_per_order = $2,
-       max_orders_per_phone = $3`,
-    [pizzasPerHour, maxDishesPerOrder, maxOrdersPerPhone]
+       max_orders_per_phone = $3, min_notice_minutes = $4`,
+    [pizzasPerHour, maxDishesPerOrder, maxOrdersPerPhone, minNoticeMinutes]
   );
   res.json(await kitchenSettings());
+});
+
+// Phone, address and payments of the restaurant
+const placeSettings = async () => {
+  const { rows } = await query(
+    `SELECT pizzeria_phone AS phone,
+       pizzeria_address AS address,
+       pizzeria_lat AS lat,
+       pizzeria_lon AS lon,
+       accepts_cash AS "acceptsCash",
+       accepts_card AS "acceptsCard"
+     FROM settings`
+  );
+  return rows[0];
+};
+
+// Closing periods not over yet, the nearest first
+const upcomingClosures = async () => {
+  const { rows } = await query(
+    `SELECT id, to_char(first_day, 'YYYY-MM-DD') AS "firstDay",
+       to_char(last_day, 'YYYY-MM-DD') AS "lastDay", reason
+     FROM closures
+     WHERE last_day >= $1::date
+     ORDER BY first_day, id`,
+    [today()]
+  );
+  return rows;
+};
+
+// What the customers read in the "Info" window and in the cart
+app.get("/api/info", async (req, res) => {
+  const place = await placeSettings();
+  res.json({
+    phone: place.phone,
+    address: place.address,
+    openingHours: await openingHours(),
+    closures: (await upcomingClosures()).slice(0, 5),
+    paymentMethods: acceptedPayments(place),
+  });
+});
+
+app.get("/api/admin/place", requireAdmin, async (req, res) => {
+  res.json(await placeSettings());
+});
+
+// The address comes from the suggestions, like the customers' ones: it is also the
+// centre of the delivery zone. Without address the deliveries stop.
+app.put("/api/admin/place", requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  const pizzeriaPhone =
+    typeof body.phone === "string" && body.phone.trim() === ""
+      ? null
+      : phone(body.phone);
+  if (pizzeriaPhone === null && body.phone?.trim()) {
+    throw new RequestError(
+      "Numero non valido: scrivi un cellulare o un fisso italiano"
+    );
+  }
+  const address =
+    typeof body.address === "string" && body.address.trim() === ""
+      ? null
+      : text(body.address, 5, 200);
+  if (address === null && body.address?.trim()) {
+    throw new RequestError("L'indirizzo va da 5 a 200 caratteri");
+  }
+  if (address && !isInItaly(body.lat, body.lon)) {
+    throw new RequestError("Scegli l'indirizzo della pizzeria dai suggerimenti");
+  }
+  if (
+    typeof body.acceptsCash !== "boolean" ||
+    typeof body.acceptsCard !== "boolean"
+  ) {
+    throw new RequestError("Richiesta non valida");
+  }
+  if (!body.acceptsCash && !body.acceptsCard) {
+    throw new RequestError("Scegli almeno un metodo di pagamento");
+  }
+  await query(
+    `UPDATE settings SET pizzeria_phone = $1, pizzeria_address = $2,
+       pizzeria_lat = $3, pizzeria_lon = $4, accepts_cash = $5, accepts_card = $6`,
+    [
+      pizzeriaPhone,
+      address,
+      address ? body.lat : null,
+      address ? body.lon : null,
+      body.acceptsCash,
+      body.acceptsCard,
+    ]
+  );
+  res.json(await placeSettings());
+});
+
+app.get("/api/admin/closures", requireAdmin, async (req, res) => {
+  res.json(await upcomingClosures());
+});
+
+// One day is a period with the same first and last day
+app.post("/api/admin/closures", requireAdmin, async (req, res) => {
+  const firstDay = calendarDay(req.body?.firstDay);
+  const lastDay = calendarDay(req.body?.lastDay);
+  const reason =
+    typeof req.body?.reason === "string" ? req.body.reason.trim() : null;
+  if (!firstDay || !lastDay) {
+    throw new RequestError("Scegli il primo e l'ultimo giorno di chiusura");
+  }
+  if (firstDay > lastDay) {
+    throw new RequestError("L'ultimo giorno non può essere prima del primo");
+  }
+  if (lastDay < today()) {
+    throw new RequestError("Il periodo è già passato");
+  }
+  if (reason === null || reason.length > 60) {
+    throw new RequestError("Il motivo può avere al massimo 60 caratteri");
+  }
+  await query(
+    "INSERT INTO closures (first_day, last_day, reason) VALUES ($1, $2, $3)",
+    [firstDay, lastDay, reason]
+  );
+  res.status(201).json(await upcomingClosures());
+});
+
+app.delete("/api/admin/closures/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Chiusura non valida");
+  }
+  await query("DELETE FROM closures WHERE id = $1", [id]);
+  res.status(204).end();
+});
+
+// Every order of a day, in Italian time: the pickup or delivery day, or the arrival
+// day for the orders at the table. The totals are added up by the admin page.
+app.get("/api/admin/takings", requireAdmin, async (req, res) => {
+  const day = calendarDay(req.query.day);
+  if (!day) {
+    throw new RequestError("Giorno non valido");
+  }
+  const { rows } = await query(
+    `SELECT ${ORDER_FIELDS}
+     WHERE (COALESCE(orders.scheduled_at, orders.created_at) AT TIME ZONE $1)::date = $2::date
+     GROUP BY orders.id
+     ORDER BY COALESCE(orders.scheduled_at, orders.created_at), orders.id`,
+    [TIME_ZONE, day]
+  );
+  res.json(rows);
 });
 
 app.get("/api/admin/drivers", requireAdmin, async (req, res) => {

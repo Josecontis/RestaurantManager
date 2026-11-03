@@ -11,6 +11,36 @@ export const orderTypeLabels = {
 export const orderTypeCode = (label) =>
   Object.keys(orderTypeLabels).find((code) => orderTypeLabels[code] === label);
 
+// How a pickup or a delivery is paid; at the table it is paid at the till
+export const paymentLabels = {
+  contanti: "Contanti",
+  carta: "Carta o bancomat",
+};
+
+// weekday 1 = Monday ... 7 = Sunday, as in the opening hours
+export const WEEKDAYS = [
+  "Lunedì",
+  "Martedì",
+  "Mercoledì",
+  "Giovedì",
+  "Venerdì",
+  "Sabato",
+  "Domenica",
+];
+
+// Today in Italian time as "YYYY-MM-DD", the format of the date fields
+export const todayInRome = () =>
+  new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+
+// "2026-12-24" -> "24/12/2026"
+export const formatDay = (day) => day.split("-").reverse().join("/");
+
+// "dal 24/12/2026 al 26/12/2026" or "il 15/08/2026" for a single day
+export const formatPeriod = (firstDay, lastDay) =>
+  firstDay === lastDay
+    ? `il ${formatDay(firstDay)}`
+    : `dal ${formatDay(firstDay)} al ${formatDay(lastDay)}`;
+
 // The browser storage can be missing or blocked: in that case nothing is remembered
 const readStorage = (key) => {
   try {
@@ -104,10 +134,13 @@ export const getMenu = () => request("/api/menu");
 // { name, accentColor, logoUrl } of the restaurant
 export const getBrand = () => request("/api/settings");
 
+// { phone, address, openingHours, closures, paymentMethods } shown to the customers
+export const getInfo = () => request("/api/info");
+
 // The server gives image addresses without its own domain
 export const imageSrc = (path) => (path ? API_URL + path : null);
 
-// { slots: [{ time, label }], maxDishes } for pickup or delivery
+// { slots: [{ time, label }], maxDishes, closure: { reason } or null } for pickup or delivery
 export const getSlots = (orderType, dishes) =>
   request(`/api/slots?type=${orderType}&dishes=${dishes}`);
 
@@ -301,11 +334,30 @@ export const getAdminDelivery = () => adminRequest("/api/admin/delivery");
 export const saveAdminDelivery = (delivery) =>
   adminRequest("/api/admin/delivery", { method: "PUT", body: delivery });
 
-// { pizzasPerHour, maxDishesPerOrder, maxOrdersPerPhone }
+// { pizzasPerHour, maxDishesPerOrder, maxOrdersPerPhone, minNoticeMinutes }
 export const getKitchen = () => adminRequest("/api/admin/kitchen");
 
 export const saveKitchen = (kitchen) =>
   adminRequest("/api/admin/kitchen", { method: "PUT", body: kitchen });
+
+// { phone, address, lat, lon, acceptsCash, acceptsCard } of the restaurant
+export const getAdminPlace = () => adminRequest("/api/admin/place");
+
+export const saveAdminPlace = (place) =>
+  adminRequest("/api/admin/place", { method: "PUT", body: place });
+
+// Closing periods not over yet: [{ id, firstDay, lastDay, reason }]
+export const getClosures = () => adminRequest("/api/admin/closures");
+
+export const addClosure = (closure) =>
+  adminRequest("/api/admin/closures", { method: "POST", body: closure });
+
+export const removeClosure = (id) =>
+  adminRequest(`/api/admin/closures/${id}`, { method: "DELETE" });
+
+// Every order of a day ("YYYY-MM-DD"), cancelled ones too
+export const getTakings = (day) =>
+  adminRequest(`/api/admin/takings?day=${day}`);
 
 export const getDrivers = () => adminRequest("/api/admin/drivers");
 

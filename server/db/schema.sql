@@ -130,3 +130,32 @@ CREATE TABLE IF NOT EXISTS images (
   data BYTEA NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Contacts and payments of the restaurant, shown to the customers. The phone is
+-- saved as digits only, like the customers' ones; empty until the admin sets it.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS pizzeria_phone TEXT;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS accepts_cash BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS accepts_card BOOLEAN NOT NULL DEFAULT true;
+
+-- First pickup or delivery slot offered: at least this many minutes from now
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS min_notice_minutes INTEGER NOT NULL DEFAULT 30
+  CHECK (min_notice_minutes BETWEEN 0 AND 240);
+
+-- How a pickup or a delivery is paid, chosen by the customer; empty at the table
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT
+  CHECK (payment_method IN ('contanti', 'carta'));
+
+-- A cancelled order stays in the lists but frees its place and is not counted
+-- in the takings: the status check is replaced to accept it
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
+ALTER TABLE orders ADD CONSTRAINT orders_status_check
+  CHECK (status IN ('nuovo', 'in_preparazione', 'pronto', 'completato', 'annullato'));
+
+-- Holidays and closing days: no pickup or delivery slot from first_day to last_day
+CREATE TABLE IF NOT EXISTS closures (
+  id SERIAL PRIMARY KEY,
+  first_day DATE NOT NULL,
+  last_day DATE NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  CHECK (first_day <= last_day)
+);
