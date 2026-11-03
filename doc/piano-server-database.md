@@ -1,6 +1,6 @@
 # RestaurantManager: server, database, tavoli e area admin
 
-Data: 22/10/2026, aggiornato il 24/10/2026 · Stato: fasi 1, 3-6 e 8-16 fatte e provate in locale; fasi 2 e 7 (account e messa online) da fare insieme
+Data: 22/10/2026, aggiornato il 03/11/2026 · Stato: fasi 1, 3-6 e 8-17 fatte e provate in locale; fasi 2 e 7 (account e messa online) da fare insieme
 
 ## Contesto
 
@@ -125,11 +125,12 @@ sequenceDiagram
 | Scheda | Cosa fa | File |
 |---|---|---|
 | Ordini | tre sotto-schede, Cucina, Cassa e Rider (vedi "Cucina, Cassa e Rider"); ordini aggiornati ogni 30 secondi, in fila per urgenza, con il pulsante per il passo successivo e un suono di avviso | `src/Pages/Admin/AdminOrders.js` |
+| Menu (dal 03/11/2026) | categorie e piatti: aggiunge, modifica, nasconde ed elimina; prezzo, descrizione, ingredienti, allergeni e foto di ogni piatto (vedi "Gestione del menu") | `src/Pages/Admin/AdminMenu.js`, `src/Pages/Admin/AdminDishForm.js` |
 | Driver | aggiunge e rimuove driver, li mette o toglie dal servizio, mostra quanti sono in servizio | `src/Pages/Admin/AdminDrivers.js` |
 | Consegne | mappa con la pizzeria, la zona e le consegne di oggi colorate per stato; indirizzo della pizzeria, raggio, ordine minimo e fasce di costo | `src/Pages/Admin/AdminDeliveries.js`, `src/Pages/Admin/DeliveryMap.js` |
 | Orari | per ogni giorno: aperto o chiuso, prima e ultima fascia; si salva tutta la settimana insieme. Sotto, "Cucina e limiti": pizze all'ora, pizze massime per ordine, ordini al giorno per telefono | `src/Pages/Admin/AdminHours.js`, `src/Pages/Admin/AdminKitchen.js` |
 | Tablet | registra questo dispositivo su un tavolo, elenca e rimuove i tablet | `src/Pages/Admin/AdminTablets.js` |
-| Ristorante | nome, colore principale, logo e foto di ogni pizza | `src/Pages/Admin/AdminBrand.js` |
+| Ristorante | nome, colore principale e logo; le foto dei piatti dal 03/11/2026 sono nella scheda Menu | `src/Pages/Admin/AdminBrand.js` |
 
 ```mermaid
 sequenceDiagram
@@ -322,7 +323,7 @@ sequenceDiagram
 
 ### Aspetto del locale (white label) e foto delle pizze
 
-- **Scheda admin "Ristorante"** (`src/Pages/Admin/AdminBrand.js`): nome del locale, colore principale scelto tra 8 tinte leggibili con il testo bianco, logo, e una foto per ogni pizza (carica, cambia, togli).
+- **Scheda admin "Ristorante"** (`src/Pages/Admin/AdminBrand.js`): nome del locale, colore principale scelto tra 8 tinte leggibili con il testo bianco, logo, e una foto per ogni pizza (carica, cambia, togli). Dal 03/11/2026 le foto stanno nella scheda Menu, dentro ogni piatto.
 - Il colore corallo prima era scritto a mano 39 volte in 12 file; ora è una variabile di colore unica in `src/index.css`, che l'app sostituisce con quella scelta (`src/brand.js:14-27`). Lo stesso vale per titolo e icona della scheda del browser: il logo diventa l'icona.
 - Nome, colore e logo vengono ricordati dal browser, così alla visita successiva la pagina parte già con quelli giusti.
 - Il nome nel menu si vede esattamente come lo scrive l'admin (prima ogni parola prendeva la maiuscola).
@@ -368,6 +369,76 @@ sequenceDiagram
 
 Prove del 24/10/2026 con un database di prova, su PC e smartphone: telefoni validi e non validi; schermata "Grazie" e campi vuoti; pizze all'ora con ordini al tavolo simulati; limite di pizze per ordine e di ordini per telefono; blocco dopo 5 password sbagliate; consegna dentro e fuori zona, sotto il minimo, senza coordinate e prima di configurare la pizzeria; suggerimenti reali di Photon con numero civico mancante; mappa con fumetti; cambio di nome, colore, logo e foto con aggiornamento immediato del sito; un file SVG travestito da PNG e un file troppo grande rifiutati. Nessun errore in console; test automatico e controllo del codice puliti.
 
+## Gestione del menu (03/11/2026)
+
+Prima pizze, prezzi e ingredienti si cambiavano solo con comandi SQL. Ora c'è la scheda admin **"Menu"**, seconda dopo "Ordini".
+
+| Cosa | Come si fa | Regole |
+|---|---|---|
+| Aggiungere una categoria | campo "Nome della nuova categoria" e "Aggiungi categoria" | da 2 a 40 caratteri; nome unico, senza distinguere maiuscole ("Pizze" e "pizze" sono la stessa); va in fondo |
+| Rinominare una categoria | "Rinomina", poi "Salva" o Invio | stesse regole |
+| Ordine delle schede del menu | frecce su e giù accanto a ogni categoria | la prima non sale, l'ultima non scende |
+| Eliminare una categoria | "Elimina" | solo se non ha piatti, nemmeno nascosti; altrimenti messaggio |
+| Aggiungere un piatto | "Aggiungi piatto": nome, categoria, prezzo, descrizione, ingredienti, allergeni, foto, "Visibile nel menu dei clienti" | nome da 2 a 60 caratteri, unico nella sua categoria; prezzo da 0,10 a 500 euro; descrizione fino a 300 caratteri |
+| Modificare un piatto | "Modifica" sulla riga: lo stesso form si apre al posto della riga | si salva tutto insieme con "Salva", foto compresa; "Annulla" non salva niente |
+| Togliere o rimettere un piatto nel menu | "Togli dal menu" / "Rimetti nel menu" sulla riga, oppure la spunta nel form | un piatto tolto resta nell'admin con l'etichetta "Non nel menu" |
+| Eliminare un piatto | nel form "Elimina piatto", poi "Sì, elimina" | solo se non è mai stato ordinato; altrimenti messaggio che invita a togliere la spunta "Visibile nel menu dei clienti" |
+
+```mermaid
+sequenceDiagram
+  actor A as Admin
+  participant P as Scheda Menu
+  participant S as Server Express
+  participant D as Database Neon
+  A->>P: "Aggiungi piatto": Tiramisù, Dolci, 4,50 euro, allergeni Glutine, Uova, Latte, foto
+  P->>P: rimpicciolisce la foto (800 pixel)
+  A->>P: "Salva"
+  P->>S: POST /api/admin/dishes
+  S->>D: controlla categoria e nome doppio, salva il piatto
+  S-->>P: numero del piatto nuovo
+  P->>S: PUT /api/admin/images/dish-10 con la foto
+  S-->>P: ok, la lista si ricarica
+  Note over P,D: il menu dei clienti mostra subito la scheda "Dolci" con il Tiramisù
+```
+
+| Campo | Come si salva | Dove lo vede il cliente |
+|---|---|---|
+| Allergeni | caselle dei 14 allergeni che la legge obbliga a dichiarare (Reg. UE 1169/2011): Glutine, Crostacei, Uova, Pesce, Arachidi, Soia, Latte, Frutta a guscio, Sedano, Senape, Sesamo, Solfiti, Lupini, Molluschi (`server/index.js:42-59`). Nel database restano un testo come prima, per esempio "Glutine, Latte" | "Maggiori info", riga "Intolleranze", come prima |
+| Ingredienti | testo libero separato da virgole; il server toglie spazi e virgole in più ("mascarpone,uova , caffè,," diventa "mascarpone, uova, caffè") | "Maggiori info", riga nuova "Ingredienti", solo se scritti (`src/Components/Modal/Modal.js:24-26`); anche la ricerca li usa, come prima |
+| Foto | prima nella scheda Ristorante, ora dentro il piatto; rimpicciolita nel browser e inviata con "Salva" | card e "Maggiori info", come prima |
+
+- **Piatto nascosto**: sparisce dal menu dei clienti, e una categoria senza piatti visibili sparisce come scheda (`server/index.js:113-131`). Se un cliente lo aveva già nel carrello, all'invio legge "Alcuni piatti non sono più disponibili" (`server/index.js:251`).
+- **Perché non si elimina un piatto già ordinato**: ogni ordine passato mostra il nome dei suoi piatti leggendolo dal piatto. Il server controlla gli ordini prima di eliminare, e anche se un ordine arriva nello stesso istante (`server/index.js:1005-1031`).
+- **Cambiare nome o prezzo**: il prezzo nuovo vale solo per gli ordini nuovi, quelli passati tengono il prezzo pagato. Il **nome nuovo** invece compare anche negli ordini passati (per esempio "Margherita" rinominata "Margherita DOP"), perché il nome non è copiato nell'ordine.
+- **"Lattosio" diventa "Latte"**: il menu di partenza scriveva "Lattosio", che non è uno dei 14 nomi di legge (l'allergene è il latte, lattosio compreso). È cambiato in `server/db/seed.sql`, che vale solo per un database nuovo. Su un database già esistente con "Lattosio" la casella "Latte" risulterebbe vuota e al primo salvataggio la voce andrebbe persa. Oggi non succede: su Neon non c'è ancora nessun database e quello di prova si ricrea a ogni sessione.
+- **Foto e piatto nuovo**: il piatto viene creato prima e la foto inviata subito dopo, perché il nome della foto contiene il numero del piatto. Se l'invio della foto non riesce, il piatto è già salvato: premendo di nuovo "Salva" viene aggiornato, senza crearne un secondo (`src/Pages/Admin/AdminDishForm.js:87-109`).
+- **Un form alla volta**: aprendo "Modifica" su un altro piatto, o "Aggiungi piatto", il form aperto si chiude senza salvare.
+- **Ordine dei piatti** dentro una categoria: quello di inserimento, come prima. Spostare i piatti non è stato chiesto.
+- **Due admin insieme**: vince l'ultimo salvataggio. Se uno cambia l'ordine delle categorie mentre l'altro ne aggiunge una, il primo legge "Le categorie sono cambiate nel frattempo: ricarica la pagina".
+- **Testi**: la scheda dice "piatto" e non "pizza", perché le categorie possono contenere anche altro (dolci, bibite...). La nota sotto la foto dice ancora "Senza foto il menu mostra la pizza disegnata", perché il disegno di ricambio è una pizza per tutti i piatti.
+
+| File | Tipo | Complessità | Cosa cambia |
+|---|---|---|---|
+| `server/db/schema.sql` | modifica (3 righe) | bassa | colonna `is_visible` sui piatti, aggiunta da sola all'avvio anche su un database esistente (`server/db/schema.sql:20-21`) |
+| `server/db/seed.sql` | modifica (7 righe) | bassa | "Lattosio" diventa "Latte" |
+| `server/index.js` | modifica | alta | menu dei clienti solo con piatti visibili; ordini rifiutati con piatti nascosti; 9 servizi nuovi per categorie e piatti con i controlli (`server/index.js:728-1031`) |
+| `src/api.js` | modifica | bassa | 9 chiamate nuove (`src/api.js:263-296`) |
+| `src/Pages/Admin/AdminMenu.js`, `AdminDishForm.js` | nuovi | alta | scheda Menu e form del piatto |
+| `src/Pages/Admin/PickImageButton.js` | nuovo, spostato | bassa | pulsante "Carica foto" prima interno alla scheda Ristorante, ora comune a Ristorante e Menu |
+| `src/Pages/Admin/AdminBrand.js` | modifica | media | tolte le foto dei piatti; resta il logo |
+| `src/Pages/Admin/Admin.js`, `Admin.css` | modifica | bassa | scheda "Menu" e suoi stili |
+| `src/Components/TextField/` | modifica | bassa | opzione `multiline` per i testi lunghi (descrizione) |
+| `src/Components/Modal/Modal.js`, `src/Components/Card/Card.js` | modifica | bassa | riga "Ingredienti" in "Maggiori info" |
+
+| Tocca | Sì/No | Dettaglio |
+|---|---|---|
+| API o contratti tra servizi | sì | 9 servizi admin nuovi (vedi tabella API); `GET /api/menu` non restituisce più i piatti nascosti; `POST /api/orders` rifiuta i piatti nascosti |
+| Schema del database | sì | 1 colonna nuova, aggiunta da sola all'avvio |
+| Configurazioni di deploy e variabili d'ambiente | no | |
+| Test esistenti | no | l'unico test passa senza modifiche |
+
+Prove del 03/11/2026 con un database di prova. Servizi chiamati direttamente: categoria doppia (anche con maiuscole diverse), nome troppo corto, categoria inesistente, ordine delle categorie incompleto, eliminazione di una categoria con piatti, piatto doppio nella stessa categoria, prezzo con millesimi o a zero, allergene non in elenco, piatto nascosto che sparisce dal menu e viene rifiutato in un ordine, nome cambiato che compare in un ordine passato con il prezzo vecchio, eliminazione di un piatto ordinato rifiutata e di uno mai ordinato riuscita, richiesta senza login rifiutata. Nel browser su PC e smartphone: piatto nuovo con categoria, allergeni e ingredienti; foto caricata dal form; piatto tolto dal menu; categoria rinominata e spostata in cima; messaggi di eliminazione rifiutata; "Maggiori info" del cliente con gli ingredienti; scheda nascosta quando il suo unico piatto è nascosto. Nessun errore in console oltre ai rifiuti voluti del server; test automatico e compilazione puliti.
+
 ## Componenti riusabili
 
 Regola dal 22/10/2026: se una schermata ha bisogno di un elemento che esiste già si usa lo stesso componente; se gli manca qualcosa gli si aggiunge un'opzione facoltativa, senza cambiare chi lo usa già.
@@ -375,12 +446,13 @@ Regola dal 22/10/2026: se una schermata ha bisogno di un elemento che esiste gi�
 | Componente | Cosa fa | Opzioni | Dove si usa |
 |---|---|---|---|
 | `Button` (`src/Components/Button/Button.js`) | pulsante | `variant`: "primary" (corallo) o "secondary" (scuro con bordo grigio); `className` per spazi e dimensioni decisi dalla pagina | carrello ("Conferma ordine", "Nuovo ordine", "Torna al menu"), "Riprova" del menu, tutte le schede admin |
-| `TextField` (`src/Components/TextField/TextField.js`) | campo per testo, numero, telefono, password, orario | le stesse di un campo normale (`type`, `placeholder`, `value`...); con `type="password"` compare da solo un occhio che mostra o nasconde la password (dal 24/10/2026); `error`: messaggio rosso sotto il campo (dal 24/10/2026) | carrello (tavolo, nome, telefono, indirizzo), login admin, Driver, Orari, Tablet |
-| `DropdownField` (`src/Components/DropdownField/DropdownField.js:6-13`) | tendina | `selectedIndex`: voce mostrata decisa da fuori; `disabledIndexes`: voci grigie non selezionabili; la larghezza la decide la pagina che la usa | tipo di ordine nel menu, driver sulle consegne |
-| `ListRow` (`src/Components/ListRow/ListRow.js`) | riga di un elenco: titolo e nota a sinistra, pulsanti o campi a destra | `title`, `note`, contenuto a destra | schede Driver, Orari, Tablet |
-| `useAdminError` (`src/Pages/Admin/useAdminError.js`) | messaggio d'errore delle schede admin; con la sessione scaduta torna al login | | schede Ordini, Driver, Orari, Tablet |
+| `TextField` (`src/Components/TextField/TextField.js`) | campo per testo, numero, telefono, password, orario | le stesse di un campo normale (`type`, `placeholder`, `value`...); con `type="password"` compare da solo un occhio che mostra o nasconde la password (dal 24/10/2026); `error`: messaggio rosso sotto il campo (dal 24/10/2026); `multiline`: campo su più righe con lo stesso aspetto (dal 03/11/2026) | carrello (tavolo, nome, telefono, indirizzo), login admin, Driver, Orari, Tablet, Menu |
+| `DropdownField` (`src/Components/DropdownField/DropdownField.js:6-13`) | tendina | `selectedIndex`: voce mostrata decisa da fuori; `disabledIndexes`: voci grigie non selezionabili; la larghezza la decide la pagina che la usa | tipo di ordine nel menu, driver sulle consegne, categoria del piatto (Menu) |
+| `ListRow` (`src/Components/ListRow/ListRow.js`) | riga di un elenco: titolo e nota a sinistra, pulsanti o campi a destra | `title`, `note`, contenuto a destra | schede Driver, Orari, Tablet, Ristorante, Menu |
+| `useAdminError` (`src/Pages/Admin/useAdminError.js`) | messaggio d'errore delle schede admin; con la sessione scaduta torna al login | | schede Ordini, Driver, Orari, Tablet, Menu |
 | `AddressField` (`src/Components/AddressField/AddressField.js`), dal 24/10/2026 | campo indirizzo con i suggerimenti di Photon; l'indirizzo vale solo se scelto dall'elenco | `value`, `onChange`, `onSelect` (indirizzo scelto con le coordinate), `center` (indirizzi vicini per primi), `placeholder`, `error` | carrello (consegna), scheda Consegne (pizzeria) |
-| `Modal` (`src/Components/Modal/Modal.js`) | finestra "Maggiori info" del piatto | `image` dal 24/10/2026: foto grande in alto | card del menu |
+| `Modal` (`src/Components/Modal/Modal.js`) | finestra "Maggiori info" del piatto | `image` dal 24/10/2026: foto grande in alto; `ingredients` dal 03/11/2026: riga "Ingredienti", solo se scritti | card del menu |
+| `PickImageButton` (`src/Pages/Admin/PickImageButton.js`), dal 03/11/2026 | pulsante che apre la scelta di una foto dal dispositivo | `label`, `variant`, `disabled`, `onPick` (foto scelta) | logo (Ristorante), foto del piatto (Menu) |
 
 - Restano con uno stile proprio perché non sono pulsanti normali: la barra "Vedi ordine" su smartphone, i pulsanti +/- delle quantità, le fasce orarie del carrello, "Aggiungi" della card (fa parte della card cliccabile) e il campo di ricerca (ha l'icona e un suo stile).
 - Cambi visibili: il testo dei campi del carrello passa da 14 a 15 px e il pulsante "Riprova" prende lo stile comune (un po' più stretto, con l'ombra). Il resto è uguale: confrontate le schermate prima e dopo su PC e smartphone.
@@ -440,9 +512,10 @@ erDiagram
     text name
     text description
     numeric price "euro"
-    text allergens "mostrati come Intolleranze"
-    text ingredients "vuoto per ora"
+    text allergens "tra i 14 di legge, mostrati come Intolleranze"
+    text ingredients "separati da virgola, facoltativi"
     text image_url "indirizzo della foto, vuoto senza foto"
+    boolean is_visible "nel menu dei clienti"
   }
   tablets {
     int id PK
@@ -489,15 +562,15 @@ erDiagram
 
 - Tabelle in `server/db/schema.sql`, menu iniziale (8 pizze con prezzi indicativi) in `server/db/seed.sql`. I 7 giorni di `opening_hours` vengono creati all'avvio del server con l'orario 19:00-23:00 (`server/db/schema.sql:36-38`).
 - Se si rimuove un driver, le sue consegne passate restano senza driver.
-- `ingredients` è pronto per quando aggiungerai gli ingredienti; l'app per ora non lo mostra. `image_url` dal 24/10/2026 punta alla foto salvata nella tabella `images`.
-- Per cambiare pizze e prezzi oggi si modifica il database (per esempio dall'editor SQL di Neon): la gestione del menu dall'area admin è fuori da questo lavoro.
+- `ingredients` dal 03/11/2026 si compila dalla scheda Menu e si vede in "Maggiori info". `image_url` dal 24/10/2026 punta alla foto salvata nella tabella `images`.
+- Dal 03/11/2026 categorie, piatti e prezzi si cambiano dalla scheda admin Menu, senza comandi SQL.
 
 ## Servizi del server (API)
 
 | Indirizzo | Cosa fa | Chi può usarlo |
 |---|---|---|
 | `GET /api/health` | risponde "ok" e sveglia il database | tutti |
-| `GET /api/menu` | categorie con almeno un piatto, ognuna con i suoi piatti | tutti |
+| `GET /api/menu` | categorie con almeno un piatto visibile, ognuna con i suoi piatti visibili | tutti |
 | `GET /api/slots?type=ritiro&dishes=2` | fasce orarie ancora libere per quel tipo e quel numero di pizze | tutti |
 | `POST /api/orders` | salva un ordine e restituisce numero, costo di consegna e totale | tutti |
 | `GET /api/delivery` | se le consegne sono attive, zona, ordine minimo e fasce di costo | tutti |
@@ -515,6 +588,10 @@ erDiagram
 | `GET` / `PUT /api/admin/kitchen` | legge e salva pizze all'ora, pizze per ordine, ordini per telefono | admin |
 | `PUT /api/admin/brand` | salva nome e colore | admin |
 | `PUT` / `DELETE /api/admin/images/:key` | carica (il corpo è l'immagine) o toglie il logo o la foto di un piatto | admin |
+| `GET /api/admin/menu` | tutte le categorie, anche vuote, con il numero di piatti; tutti i piatti, anche nascosti; elenco dei 14 allergeni | admin |
+| `POST /api/admin/categories`, `PUT` / `DELETE /api/admin/categories/:id` | aggiunge, rinomina, elimina (solo vuota) una categoria | admin |
+| `PUT /api/admin/categories/order` | salva il nuovo ordine di tutte le categorie | admin |
+| `POST /api/admin/dishes`, `PUT` / `PATCH` / `DELETE /api/admin/dishes/:id` | aggiunge, modifica, mostra o nasconde, elimina (solo mai ordinato) un piatto | admin |
 
 Rispetto al piano iniziale `GET /api/categories` e `GET /api/dishes` sono diventati un solo `GET /api/menu`: una sola chiamata, utile quando il server si sta svegliando.
 
@@ -538,6 +615,7 @@ Rispetto al piano iniziale `GET /api/categories` e `GET /api/dishes` sono divent
 | 14. Aspetto del locale | nome, colore, logo e foto delle pizze dall'admin; icona e titolo di partenza | fatta il 24/10/2026 |
 | 15. Piccole cose | test automatico riscritto, avvisi tolti | fatta il 24/10/2026 |
 | 16. Cucina, Cassa e Rider | ordini divisi per chi ci lavora, suono per sotto-scheda | fatta il 24/10/2026 |
+| 17. Gestione del menu | scheda Menu: categorie e piatti, allergeni, ingredienti, foto, piatti nascosti | fatta il 03/11/2026, vedi "Gestione del menu" |
 
 Prove fatte il 22/10/2026 su PC (1440x900), smartphone (390x844), tablet verticale (820x1180) e orizzontale (1180x820): ordine al tavolo scritto a mano, consegna, errore senza tavolo, login sbagliato e giusto, registrazione tablet, ordine con tavolo automatico, ordine visto dall'admin. Le API sono state provate anche con dati sbagliati (tavolo mancante, telefono non valido, piatto inesistente, codice tablet falso, CORS da un sito non autorizzato).
 
@@ -608,12 +686,12 @@ La versione di Node su Render è fissata a 22 dal campo `engines` di `server/pac
 - **Dati OpenStreetMap incompleti**: in Italia molti civici non ci sono; per questo il campo "Numero civico" compare quando il suggerimento non lo ha. Anche la qualità della ricerca varia: "via roma 1 molfetta" ha proposto solo un "Viale Molfetta" a Riccione.
 - **Avvisi**: le variabili non usate in `Modal.js` e `Sidebar.js` sono state tolte il 24/10/2026. La pubblicazione usa ancora `CI: false`. L'avviso della `key` mancante nella tendina è stato corretto il 22/10/2026.
 - **Limiti gratuiti**: Neon 1 GB, Render 750 ore al mese; Render dichiara che il piano gratuito non è per la produzione. Offerte verificate il 22/10/2026. Le immagini occupano poco: le 8 foto di partenza circa 1 MB.
-- **Fuori da questo lavoro**: gestione del menu dall'area admin (pizze, prezzi, ingredienti), icone del menu laterale sempre bianche, date speciali di chiusura (ferie, festivi), accesso dei driver dal loro telefono. Quelli da fare sono nella sezione "Prossimi passi".
+- **Fuori da questo lavoro**: gestione del menu dall'area admin (pizze, prezzi, ingredienti; fatta il 03/11/2026), icone del menu laterale sempre bianche, date speciali di chiusura (ferie, festivi), accesso dei driver dal loro telefono. Quelli da fare sono nella sezione "Prossimi passi".
 - **Database già esistente**: la colonna `driver_id` è dentro la creazione della tabella `orders`, quindi un database creato prima di questa fase non la riceve da solo. Su Neon non c'è ancora nessun database, quindi oggi non serve niente; il database di prova sul PC l'ho aggiornato a mano.
 
 ## Prossimi passi
 
-Cose da fare prossimamente, nell'ordine suggerito. Al 24/10/2026 sono fatti i punti 6 e 8-15; del 7 la capienza della cucina.
+Cose da fare prossimamente, nell'ordine suggerito. Al 03/11/2026 sono fatti i punti 5, 6 e 8-15; del 7 la capienza della cucina.
 
 ### Da completare
 
@@ -623,7 +701,7 @@ Cose da fare prossimamente, nell'ordine suggerito. Al 24/10/2026 sono fatti i pu
 | 2 | Componenti riusabili: pulsante e campo di testo comuni | **fatto il 22/10/2026**, vedi "Componenti riusabili" | |
 | 3 | Componenti riusabili: sistemare la tendina | **fatto il 22/10/2026** | |
 | 4 | Componenti riusabili nell'admin | **fatto il 22/10/2026** | |
-| 5 | **Gestione del menu dall'admin** | oggi pizze, prezzi e ingredienti si cambiano solo con comandi SQL; le foto dal 24/10/2026 si cambiano dalla scheda Ristorante | gli ingredienti servono anche al chatbot (idea A) |
+| 5 | **Gestione del menu dall'admin** | **fatto il 03/11/2026**, vedi "Gestione del menu" | gli ingredienti servono anche al chatbot (idea A) |
 | 6 | **Stati dell'ordine**, **avviso sonoro** per un ordine nuovo, **ordini ordinati per orario** | **fatto il 24/10/2026**, vedi "Stati dell'ordine" | |
 | 7 | **Orari: date speciali di chiusura** (ferie, festivi) e **preavviso** modificabile dall'admin | oggi solo giorni della settimana; il preavviso è nel codice (`server/slots.js:7`). La capienza della cucina è **fatta il 24/10/2026** (pizze all'ora) | |
 | 8 | **Consegna: zona servita, costo di consegna, ordine minimo** | **fatto il 24/10/2026**, vedi "Consegna, limiti, ringraziamento e aspetto del locale" | |
@@ -632,7 +710,7 @@ Cose da fare prossimamente, nell'ordine suggerito. Al 24/10/2026 sono fatti i pu
 | 11 | **Controllo del numero di telefono nell'app** | **fatto il 24/10/2026**: solo numeri italiani, messaggio sotto il campo | |
 | 12 | **Dopo l'ordine: campi puliti o schermata di ringraziamento** | **fatto il 24/10/2026**: schermata "Grazie" con fuochi d'artificio, poi campi vuoti | |
 | 13 | **Ordini ripetuti e troppi ordini** | **fatto il 24/10/2026** come capacità della cucina (pizze all'ora), pizze per ordine e ordini al giorno per telefono | non c'è un limite per indirizzo di rete (i tablet del locale lo condividono); si collega ancora all'idea B (ordini doppi) |
-| 14 | **Icona della scheda del browser e sito "white label"** | **fatto il 24/10/2026**: nome, colore e logo dalla scheda Ristorante; icona e titolo di partenza nuovi | il menu (pizze e prezzi) per un altro locale si cambia ancora dal database (punto 5) |
+| 14 | **Icona della scheda del browser e sito "white label"** | **fatto il 24/10/2026**: nome, colore e logo dalla scheda Ristorante; icona e titolo di partenza nuovi | dal 03/11/2026 anche il menu si cambia dall'admin (punto 5) |
 | 15 | **Foto vere delle pizze, visibili e cliccabili** | **fatto il 24/10/2026**: foto rotonde nelle card, grandi toccandole, 8 foto di partenza | |
 
 ### Da fare più avanti (indicati dall'utente il 24/10/2026)
@@ -649,7 +727,7 @@ L'utente li descriverà meglio quando si comincerà.
 
 | Idea | Cosa fa | Come, in breve | Prima di partire |
 |---|---|---|---|
-| A. **Chatbot per il cliente** con Groq | risponde a domande sul menu: "quali pizze sono senza lattosio?", "quale pizza ha la salsiccia?" | una chat nell'app; il server riceve la domanda, aggiunge il menu letto dal database e la manda a Groq, lo stesso servizio del chatbot del portfolio | ingredienti compilati (punto 5); limiti del piano gratuito di Groq da verificare |
+| A. **Chatbot per il cliente** con Groq | risponde a domande sul menu: "quali pizze sono senza lattosio?", "quale pizza ha la salsiccia?" | una chat nell'app; il server riceve la domanda, aggiunge il menu letto dal database e la manda a Groq, lo stesso servizio del chatbot del portfolio | ingredienti compilati dall'admin nella scheda Menu (dal 03/11/2026); limiti del piano gratuito di Groq da verificare |
 | B. **Ordini sospetti** | se nella stessa giornata arrivano più ordini con lo stesso telefono o lo stesso nome, l'admin vede l'avviso "possibile ordine doppio" | il caso base (stesso telefono, stesso giorno) è un controllo semplice sul database, senza AI e senza costi; l'AI serve per i casi sfumati: "Mario Rossi" e "rossi mario", numeri con e senza +39 | decidere se l'avviso **segnala soltanto** (suggerito: due ordini della stessa famiglia possono essere voluti) o **blocca** l'ordine |
 | C. **Consegne vicine allo stesso driver** | se più consegne sono vicine tra loro e in orari compatibili, suggerisce di darle al driver che va già in quella zona | l'indirizzo viene trasformato in coordinate (geocodifica) quando arriva l'ordine; si calcola la distanza tra le consegne della stessa fascia o di fasce vicine; nella tendina driver compare il suggerimento | cambia la regola di oggi "un driver, una consegna per fascia" (vedi sotto); servizio di geocodifica gratuito da scegliere |
 
@@ -672,7 +750,7 @@ sequenceDiagram
 Note sulle idee:
 
 - **Chiave di Groq**: va solo nelle impostazioni di Render, come `DATABASE_URL`; mai nell'app, perché tutto quello che sta nell'app è leggibile da chiunque.
-- **Allergie**: il chatbot può sbagliare. Per lattosio, glutine e simili la risposta deve sempre invitare a chiedere conferma al personale. "Senza lattosio" si può già ricavare dagli allergeni (`server/db/schema.sql:15`); "con la salsiccia" richiede la colonna ingredienti (`server/db/schema.sql:16`), oggi vuota.
+- **Allergie**: il chatbot può sbagliare. Per lattosio, glutine e simili la risposta deve sempre invitare a chiedere conferma al personale. "Senza lattosio" si può già ricavare dagli allergeni (`server/db/schema.sql:15`); "con la salsiccia" richiede la colonna ingredienti (`server/db/schema.sql:16`), che dal 03/11/2026 l'admin compila dalla scheda Menu.
 - **Costi e abusi**: serve un limite di domande per dispositivo, come nel portfolio, per non esaurire il piano gratuito.
 - **Ordini sospetti**: valgono solo per ritiro e consegna, gli unici con nome e telefono.
 - **Consegne vicine**: oggi ogni driver porta una sola consegna per fascia (`server/slots.js:24-57`, `server/index.js:487-524`). Raggruppando le consegne, un driver ne porta più di una nella stessa fascia, quindi va ripensato anche il conteggio dei posti per fascia. Gli indirizzi scritti male non si trovano sulla mappa: serve un controllo quando il cliente li inserisce. Il calcolo delle distanze non richiede AI; l'AI può aiutare a ordinare il giro quando le consegne sono tante.
@@ -693,7 +771,7 @@ Note sulle idee:
 | 10 | Fasce orarie | ogni 15 minuti, solo oggi, preavviso 30 minuti; prima e ultima fascia per ogni giorno della settimana, scelte dall'admin (di base 19:00-23:00) | 22/10/2026 |
 | 11 | Driver | l'admin assegna il driver su ogni consegna; ogni fascia accetta tante consegne quanti driver in servizio (prima era 1 fissa) | 22/10/2026 |
 | 12 | Forno | 6 pizze per fascia, ritiri e consegne insieme; dal 24/10/2026 sostituita dalla 27 | 22/10/2026 |
-| 13 | Sottosezioni admin | per ora solo Driver e Orari, oltre a Ordini e Tablet; il 24/10/2026 aggiunte Consegne e Ristorante | 22/10/2026 |
+| 13 | Sottosezioni admin | per ora solo Driver e Orari, oltre a Ordini e Tablet; il 24/10/2026 aggiunte Consegne e Ristorante, il 03/11/2026 Menu | 22/10/2026 |
 | 14 | Stati dell'ordine | 4 stati: Nuovo, In preparazione, Pronto e l'ultimo con il nome del tipo (Servito, Ritirato, Consegnato) | utente, tra le opzioni proposte, 24/10/2026 |
 | 15 | Cambio di stato | un pulsante "avanti" sulla card; dall'app non si torna indietro (più rapido in cucina, le correzioni si fanno con SQL) | utente, 24/10/2026 |
 | 16 | Ordine della lista ordini | da completare in alto, dal più urgente; completati in fondo, i più recenti per primi | utente, 24/10/2026 |
@@ -724,6 +802,13 @@ Note sulle idee:
 | 41 | Suono per sotto-scheda | Cucina per gli ordini nuovi; Cassa e Rider quando un loro ordine diventa pronto | utente, 24/10/2026 |
 | 42 | Ricordo della sotto-scheda e "Completati oggi" | ogni dispositivo riapre l'ultima sotto-scheda; sotto gli ordini da lavorare quelli completati oggi, in grigio | scelta mia, 24/10/2026 |
 | 43 | Commit del lavoro del 24/10/2026 pomeriggio | fatti 6 commit separati per funzione (piccole cose, telefono e Grazie, cucina e limiti, consegna, aspetto e foto, documento), ognuno controllato da solo con test e controllo del codice | utente ("più commit separati per features"), 24/10/2026 |
+| 44 | Eliminare un piatto già ordinato | spunta "Visibile nel menu dei clienti" per nasconderlo; "Elimina piatto" solo per i piatti mai ordinati, altrimenti un messaggio invita a nasconderlo | utente, tra le opzioni proposte, 03/11/2026 |
+| 45 | Categorie | gestibili dall'admin: aggiungere, rinominare, cambiare l'ordine delle schede, eliminare solo se vuote | utente, tra le opzioni proposte, 03/11/2026 |
+| 46 | Allergeni | caselle dei 14 allergeni di legge invece del testo libero; nomi brevi ("Glutine" per i cereali con glutine, "Latte" al posto di "Lattosio" del menu di partenza) | utente (caselle); nomi brevi miei, 03/11/2026 |
+| 47 | Ingredienti | campo a parte, separato da virgole, visibile al cliente in "Maggiori info" | utente, tra le opzioni proposte, 03/11/2026 |
+| 48 | Foto dei piatti | spostate dalla scheda Ristorante al form del piatto, inviate con "Salva" | utente ("sposta pure le foto"), 03/11/2026 |
+| 49 | Regole di categorie e piatti | categoria 2-40 caratteri con nome unico; piatto 2-60 caratteri con nome unico nella categoria; prezzo da 0,10 a 500 euro; descrizione fino a 300 e ingredienti fino a 500 caratteri; eliminazione del piatto con conferma in due tocchi | scelta mia, 03/11/2026 |
+| 50 | Nome e posto della scheda | "Menu", subito dopo "Ordini"; nei testi "piatto" invece di "pizza", perché una categoria può contenere altro | scelta mia, 03/11/2026 |
 
 ## Fonti (verificate il 22/10/2026 e il 24/10/2026)
 
