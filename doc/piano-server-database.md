@@ -1,6 +1,6 @@
 # RestaurantManager: server, database, tavoli e area admin
 
-Data: 22/10/2026, aggiornato il 03/11/2026 · Stato: fasi 1, 3-6 e 8-17 fatte e provate in locale; fasi 2 e 7 (account e messa online) da fare insieme
+Data: 22/10/2026, aggiornato il 03/11/2026 · Stato: fasi 1, 3-6 e 8-18 fatte e provate in locale; fasi 2 e 7 (account e messa online) da fare insieme
 
 ## Contesto
 
@@ -84,10 +84,11 @@ sequenceDiagram
 
 | Regola | Valore (24/10/2026) | Chi la cambia |
 |---|---|---|
-| Fasce orarie | ogni 15 minuti, solo per oggi, ora italiana, tra la prima e l'ultima fascia del giorno della settimana; di base 19:00-23:00 tutti i giorni | admin, scheda "Orari" |
-| Giorno di chiusura | nessuna fascia prenotabile | admin, scheda "Orari" |
-| Preavviso minimo | la prima fascia proposta è almeno 30 minuti dopo l'ora attuale | codice |
-| Cucina | pizze all'ora, di base 24: un quarto per fascia (6) contando ritiri e consegne, e in tutta l'ora contando anche il tavolo | admin, scheda "Orari" > "Cucina e limiti" |
+| Fasce orarie | ogni 15 minuti, solo per oggi, ora italiana, tra la prima e l'ultima fascia del giorno della settimana; di base 19:00-23:00 tutti i giorni | admin, scheda "Locale" (prima "Orari") |
+| Giorno di chiusura della settimana | nessuna fascia prenotabile | admin, scheda "Locale" |
+| Date di chiusura (ferie, festivi), dal 03/11/2026 | nessuna fascia prenotabile; il cliente legge "Oggi siamo chiusi" con il motivo | admin, scheda "Locale" |
+| Preavviso minimo | la prima fascia proposta è almeno 30 minuti dopo l'ora attuale; dal 03/11/2026 da 0 a 240 minuti | admin, scheda "Cucina" (prima fisso nel codice) |
+| Cucina | pizze all'ora, di base 24: un quarto per fascia (6) contando ritiri e consegne, e in tutta l'ora contando anche il tavolo | admin, scheda "Cucina" (prima "Orari" > "Cucina e limiti") |
 | Driver | tante consegne per fascia quanti sono i driver in servizio | admin, scheda "Driver" |
 
 ```mermaid
@@ -116,7 +117,8 @@ sequenceDiagram
 - Due ordini che arrivano nello stesso istante per l'ultimo posto vengono controllati uno alla volta: ne passa uno solo, l'altro riceve "orario non più disponibile" (`server/index.js:267-285`). Provato il 22/10/2026 con due richieste contemporanee.
 - Con più pizze di quelle che una fascia accetta (di base 6) nessuna fascia è possibile: l'app scrive di chiamare la pizzeria.
 - Gli ordini "Mangia sul posto" non occupano le fasce e non dipendono dagli orari, ma dal 24/10/2026 contano nelle pizze all'ora (vedi "Capacità della cucina e limiti").
-- Durata della fascia e preavviso sono costanti in `server/slots.js:5-7`: per cambiarli si modifica quel file. La capienza dal 24/10/2026 la decide l'admin.
+- La durata della fascia è una costante in `server/slots.js:5`: per cambiarla si modifica quel file. La capienza dal 24/10/2026 e il preavviso dal 03/11/2026 li decide l'admin.
+- Gli ordini annullati (dal 03/11/2026) liberano il loro posto nel forno e per i driver (`server/slots.js:35-57`).
 - Da 30 minuti prima dell'ultima fascia del giorno non ci sono più fasce per la serata.
 - Il totale lo calcola il server con i prezzi del database (`server/index.js:212-263`).
 
@@ -126,11 +128,13 @@ sequenceDiagram
 |---|---|---|
 | Ordini | tre sotto-schede, Cucina, Cassa e Rider (vedi "Cucina, Cassa e Rider"); ordini aggiornati ogni 30 secondi, in fila per urgenza, con il pulsante per il passo successivo e un suono di avviso | `src/Pages/Admin/AdminOrders.js` |
 | Menu (dal 03/11/2026) | categorie e piatti: aggiunge, modifica, nasconde ed elimina; prezzo, descrizione, ingredienti, allergeni e foto di ogni piatto (vedi "Gestione del menu") | `src/Pages/Admin/AdminMenu.js`, `src/Pages/Admin/AdminDishForm.js` |
+| Incassi (dal 03/11/2026) | per un giorno a scelta: incassato, da incassare e annullati, per tipo di ordine e per pagamento, con l'elenco degli ordini | `src/Pages/Admin/AdminTakings.js` |
 | Driver | aggiunge e rimuove driver, li mette o toglie dal servizio, mostra quanti sono in servizio | `src/Pages/Admin/AdminDrivers.js` |
-| Consegne | mappa con la pizzeria, la zona e le consegne di oggi colorate per stato; indirizzo della pizzeria, raggio, ordine minimo e fasce di costo | `src/Pages/Admin/AdminDeliveries.js`, `src/Pages/Admin/DeliveryMap.js` |
-| Orari | per ogni giorno: aperto o chiuso, prima e ultima fascia; si salva tutta la settimana insieme. Sotto, "Cucina e limiti": pizze all'ora, pizze massime per ordine, ordini al giorno per telefono | `src/Pages/Admin/AdminHours.js`, `src/Pages/Admin/AdminKitchen.js` |
+| Consegne | mappa con la pizzeria, la zona e le consegne di oggi colorate per stato; raggio, ordine minimo e fasce di costo (l'indirizzo della pizzeria dal 03/11/2026 è nella scheda Locale) | `src/Pages/Admin/AdminDeliveries.js`, `src/Pages/Admin/DeliveryMap.js` |
+| Cucina (fino al 03/11/2026 "Orari") | pizze all'ora, preavviso minimo, pizze massime per ordine, ordini al giorno per telefono | `src/Pages/Admin/AdminKitchen.js` |
 | Tablet | registra questo dispositivo su un tavolo, elenca e rimuove i tablet | `src/Pages/Admin/AdminTablets.js` |
 | Ristorante | nome, colore principale e logo; le foto dei piatti dal 03/11/2026 sono nella scheda Menu | `src/Pages/Admin/AdminBrand.js` |
+| Locale (dal 03/11/2026) | telefono, indirizzo della pizzeria, pagamenti accettati, orari della settimana (per ogni giorno aperto o chiuso, prima e ultima fascia) e date di chiusura | `src/Pages/Admin/AdminPlace.js`, `AdminHours.js`, `AdminClosures.js` |
 
 ```mermaid
 sequenceDiagram
@@ -167,6 +171,7 @@ Aggiunti il 24/10/2026: la cucina vede a che punto è ogni ordine e lavora per o
 | In preparazione | giallo | "Segna come pronto" |
 | Pronto | verde | "Segna come servito", "ritirato" o "consegnato" |
 | Servito (sul posto), Ritirato (ritiro), Consegnato (consegna) | grigio | nessuno: l'ordine è completato |
+| Annullato (dal 03/11/2026) | rosso tenue, card in grigio | nessuno; si arriva da Nuovo, In preparazione o Pronto con "Annulla ordine" e una conferma |
 
 ```mermaid
 sequenceDiagram
@@ -439,6 +444,88 @@ sequenceDiagram
 
 Prove del 03/11/2026 con un database di prova. Servizi chiamati direttamente: categoria doppia (anche con maiuscole diverse), nome troppo corto, categoria inesistente, ordine delle categorie incompleto, eliminazione di una categoria con piatti, piatto doppio nella stessa categoria, prezzo con millesimi o a zero, allergene non in elenco, piatto nascosto che sparisce dal menu e viene rifiutato in un ordine, nome cambiato che compare in un ordine passato con il prezzo vecchio, eliminazione di un piatto ordinato rifiutata e di uno mai ordinato riuscita, richiesta senza login rifiutata. Nel browser su PC e smartphone: piatto nuovo con categoria, allergeni e ingredienti; foto caricata dal form; piatto tolto dal menu; categoria rinominata e spostata in cima; messaggi di eliminazione rifiutata; "Maggiori info" del cliente con gli ingredienti; scheda nascosta quando il suo unico piatto è nascosto. Nessun errore in console oltre ai rifiuti voluti del server; test automatico e compilazione puliti.
 
+## Locale, pagamenti, chiusure, annullamento e incassi (03/11/2026)
+
+Sette punti scelti dall'utente il 03/11/2026 dall'analisi di cosa mancava (i numeri 2, 3, 5, 6, 9, 11 e 12 di quell'elenco). Gli altri sono in "Prossimi passi" > "Sviluppi futuri".
+
+| Cosa mancava | Cosa c'è ora | Dove |
+|---|---|---|
+| Il sito diceva "chiama la pizzeria" ma il numero non c'era da nessuna parte | telefono del locale nella scheda **Locale**; compare nella finestra "Info" (toccandolo parte la chiamata) e nei messaggi "chiama la pizzeria al ..." | `server/index.js:126-127`, `src/Components/Orders/Orders.js:59` |
+| Il cliente non vedeva indirizzo, orari e chiusure | pulsante **"Info"** accanto al nome del locale: indirizzo, telefono, pagamenti, orari per ritiro e consegna, prossime 5 chiusure | `src/Components/PlaceInfo/PlaceInfo.js`, `GET /api/info` (`server/index.js:1165-1174`) |
+| Un ordine non si poteva annullare | **"Annulla ordine"** su ogni card non completata, con conferma "Sì, annulla / No" | `src/Pages/Admin/AdminOrders.js:189-306`, `server/index.js:556-580` |
+| Il sito non diceva come si paga | per ritiro e consegna il cliente sceglie **Contanti** o **Carta o bancomat** tra quelli accettati; la scelta è sulla card ("Paga con carta o bancomat"), al tavolo "Paga in cassa" | `src/Components/Orders/Orders.js:48-58`, `server/index.js:251-257`, `server/index.js:290-297` |
+| Ferie e festivi non si potevano inserire; preavviso fisso | **date di chiusura** dal-al con motivo nella scheda Locale; **preavviso** nella scheda Cucina | `src/Pages/Admin/AdminClosures.js`, `server/slots.js:35-39`, `server/slots.js:66-75` |
+| Nessun totale e nessuno storico | scheda **Incassi** per giorno | `src/Pages/Admin/AdminTakings.js`, `server/index.js:1267-1280` |
+| La rotellina "Admin" la vedevano anche i clienti | la vede solo un dispositivo dove l'admin ha fatto il login | `src/Components/Sidebar/Sidebar.js:12-22` |
+| Icone del menu laterale sempre bianche; README di React | icona bianca solo sulla pagina aperta, colorata sulle altre; README in inglese con funzioni, tecnologie, struttura, avvio e due schermate | `src/Components/Sidebar/Sidebar.js:12-14`, `README.md`, `doc/menu_screenshot.png`, `doc/admin_screenshot.png` |
+
+```mermaid
+sequenceDiagram
+  actor C as Cliente
+  participant P as App React
+  participant S as Server Express
+  participant D as Database Neon
+  actor A as Admin
+  A->>S: scheda Locale: chiusura dal 24/12 al 26/12, "Natale"
+  C->>P: 24/12, sceglie "Ritira"
+  P->>S: GET /api/slots
+  S->>D: oggi è in un periodo di chiusura?
+  S-->>P: nessuna fascia, chiusura "Natale"
+  P-->>C: "Oggi siamo chiusi: Natale."
+  Note over C,A: un altro giorno
+  C->>P: sceglie orario, "Carta o bancomat", "Conferma ordine"
+  P->>S: POST /api/orders con il metodo di pagamento
+  S->>D: il metodo è tra quelli accettati? salva
+  A->>S: il cliente chiama per disdire: "Annulla ordine", "Sì, annulla"
+  S->>D: stato "annullato": il posto nel forno e per il rider torna libero
+```
+
+### Regole
+
+| Regola | Dettaglio |
+|---|---|
+| Annullamento | possibile da Nuovo, In preparazione e Pronto, in tutte e tre le sotto-schede; non dopo il completamento e non si ripristina. Il server rifiuta l'annullamento di un ordine completato e qualsiasi cambio su un ordine annullato |
+| Dove finisce un ordine annullato | sotto "Completati e annullati oggi", in grigio con l'etichetta "Annullato": in Cucina tutti gli annullati, in Cassa i ritiri, in Rider le consegne. Sparisce dalla mappa delle consegne |
+| Cosa libera | il posto nella fascia e nell'ora del forno, il driver a quell'ora e il conteggio degli ordini al giorno per telefono (chi disdice può riordinare). Non conta negli incassi |
+| Pagamenti | l'admin attiva contanti, carta o entrambi (almeno uno). Con un solo metodo il carrello lo scrive senza far scegliere. Il server rifiuta un metodo non attivo. Il pagamento online non c'è (commissioni, fuori dal costo zero) |
+| Chiusure | periodo dal-al (un giorno solo = stessa data), motivo facoltativo fino a 60 caratteri; non si inseriscono periodi già passati e quelli finiti spariscono da soli. Valgono per ritiro e consegna; gli ordini al tavolo restano possibili, come per gli orari della settimana |
+| Preavviso | da 0 a 240 minuti, di base 30 |
+| Telefono e indirizzo del locale | facoltativi; telefono solo italiano, salvato con le sole cifre; l'indirizzo va scelto dai suggerimenti ed è anche il centro della zona di consegna: senza, le consegne sono ferme (prima stava nella scheda Consegne) |
+| Incassi | il giorno di un ordine è quello dell'orario di ritiro o consegna, o dell'arrivo per il tavolo, in ora italiana. Incassato = ordini completati; da incassare = ancora in corso; annullati a parte, barrati. Per tipo di ordine: incassati più da incassare. Per pagamento: solo l'incassato. Somme fatte in centesimi, senza errori di arrotondamento |
+| Rotellina "Admin" | compare solo se in questo browser c'è un login admin valido, o quando la pagina admin è già aperta. La prima volta si entra scrivendo `/#/Admin` in fondo all'indirizzo del sito (da salvare nei preferiti). Dopo "Esci" sparisce cambiando pagina |
+
+- **Ordini di prima del 03/11/2026**: non hanno il metodo di pagamento; la card scrive "Pagamento non indicato" e gli Incassi li contano in una riga a parte.
+- **Database esistente**: le colonne nuove e la tabella delle chiusure si aggiungono da sole all'avvio. La regola che controlla gli stati dell'ordine viene tolta e rimessa con "annullato" a ogni avvio (`server/db/schema.sql:150-152`): su un database grande sarebbe un piccolo lavoro in più all'avvio, per una pizzeria è trascurabile.
+- **Orari nella finestra Info**: sono la prima e l'ultima fascia di ritiro e consegna, non l'orario di apertura della sala; per questo il titolo è "Orari per ritiro e consegna".
+- **Schede su telefono**: le schede admin ora sono nove e la barra scorre di lato. La linea sotto la scheda aperta è stata alzata di 3 pixel, altrimenti la barra che scorre la taglierebbe.
+- **Finestra Info** si chiude toccando un punto qualsiasi, come "Maggiori info" del piatto.
+- **Più file in comune**: i nomi dei giorni ora stanno in `src/api.js` e li usano sia la scheda Locale sia la finestra Info.
+
+| File | Tipo | Complessità | Cosa cambia |
+|---|---|---|---|
+| `server/db/schema.sql` | modifica | media | telefono, pagamenti accettati e preavviso nelle impostazioni; metodo di pagamento e stato "annullato" sugli ordini; tabella `closures` (`server/db/schema.sql:134-161`) |
+| `server/slots.js` | modifica | media | preavviso dalle impostazioni, giorni di chiusura, annullati esclusi dai conteggi; `todayClosure` |
+| `server/index.js` | modifica | alta | pagamento nell'ordine, telefono nei messaggi, annullamento, servizi Info, Locale, chiusure e incassi; consegne senza indirizzo; preavviso nella cucina |
+| `src/api.js` | modifica | bassa | chiamate nuove; nomi dei giorni, metodi di pagamento e date in formato italiano |
+| `src/Pages/Admin/AdminPlace.js`, `AdminClosures.js`, `AdminTakings.js` | nuovi | alta | schede Locale e Incassi |
+| `src/Pages/Admin/Admin.js`, `AdminHours.js`, `AdminKitchen.js`, `AdminDeliveries.js`, `AdminOrders.js`, `Admin.css` | modifica | media | schede riordinate, orari dentro Locale, preavviso, indirizzo tolto da Consegne, annullamento e pagamento sulle card, stili |
+| `src/Components/PlaceInfo/` | nuovo | bassa | finestra Info |
+| `src/Components/Modal/Modal.js` | modifica | bassa | opzione `children` per un contenuto libero |
+| `src/Components/Orders/` | modifica | media | scelta del pagamento, "Oggi siamo chiusi", numero nei messaggi |
+| `src/Pages/Home/` | modifica | bassa | pulsante Info, informazioni lette dal server |
+| `src/Components/Sidebar/Sidebar.js` | modifica | bassa | rotellina solo per l'admin, colore delle icone |
+| `src/Components/TextField/TextField.css` | modifica | bassa | calendario chiaro sullo sfondo scuro anche per le date |
+| `README.md`, `doc/menu_screenshot.png`, `doc/admin_screenshot.png` | modifica e nuovi | bassa | README del progetto |
+
+| Tocca | Sì/No | Dettaglio |
+|---|---|---|
+| API o contratti tra servizi | sì | servizi nuovi (vedi tabella API); `POST /api/orders` per ritiro e consegna vuole `paymentMethod`; `PUT /api/admin/delivery` non prende più l'indirizzo; `GET /api/slots` dice se oggi è chiuso; `GET`/`PUT /api/admin/kitchen` hanno il preavviso |
+| Schema del database | sì | 4 colonne nelle impostazioni, 1 sugli ordini, 1 tabella nuova, regola degli stati allargata; tutto aggiunto da solo all'avvio |
+| Configurazioni di deploy e variabili d'ambiente | no | |
+| Test esistenti | no | l'unico test passa senza modifiche |
+
+Prove del 03/11/2026 con un database di prova. Servizi chiamati direttamente: telefono troppo corto accettato come fisso valido (stessa regola dei clienti), nessun metodo di pagamento, indirizzo senza coordinate, preavviso fuori limite; chiusura passata, al contrario, con una data inesistente; chiusura di oggi che toglie tutte le fasce e la toglie di nuovo; ordine senza pagamento, con troppe pizze (messaggio con il numero), con un metodo non attivo; fascia piena che si libera annullando l'ordine; annullamento doppio, cambio di stato su un annullato, annullamento di un completato rifiutati; incassi del giorno e giorno non valido. Nel browser su PC e telefono: scheda Locale con chiusura aggiunta e date al contrario bloccate dal browser; schede Cucina e Consegne; annullamento con conferma; Incassi; cliente senza rotellina e admin con; finestra Info; carrello che chiede il pagamento; "Oggi siamo chiusi: Inventario."; pagamento sulla card. Nessun errore in console; test automatico e compilazione puliti.
+
 ## Componenti riusabili
 
 Regola dal 22/10/2026: se una schermata ha bisogno di un elemento che esiste già si usa lo stesso componente; se gli manca qualcosa gli si aggiunge un'opzione facoltativa, senza cambiare chi lo usa già.
@@ -449,9 +536,10 @@ Regola dal 22/10/2026: se una schermata ha bisogno di un elemento che esiste gi�
 | `TextField` (`src/Components/TextField/TextField.js`) | campo per testo, numero, telefono, password, orario | le stesse di un campo normale (`type`, `placeholder`, `value`...); con `type="password"` compare da solo un occhio che mostra o nasconde la password (dal 24/10/2026); `error`: messaggio rosso sotto il campo (dal 24/10/2026); `multiline`: campo su più righe con lo stesso aspetto (dal 03/11/2026) | carrello (tavolo, nome, telefono, indirizzo), login admin, Driver, Orari, Tablet, Menu |
 | `DropdownField` (`src/Components/DropdownField/DropdownField.js:6-13`) | tendina | `selectedIndex`: voce mostrata decisa da fuori; `disabledIndexes`: voci grigie non selezionabili; la larghezza la decide la pagina che la usa | tipo di ordine nel menu, driver sulle consegne, categoria del piatto (Menu) |
 | `ListRow` (`src/Components/ListRow/ListRow.js`) | riga di un elenco: titolo e nota a sinistra, pulsanti o campi a destra | `title`, `note`, contenuto a destra | schede Driver, Orari, Tablet, Ristorante, Menu |
-| `useAdminError` (`src/Pages/Admin/useAdminError.js`) | messaggio d'errore delle schede admin; con la sessione scaduta torna al login | | schede Ordini, Driver, Orari, Tablet, Menu |
+| `useAdminError` (`src/Pages/Admin/useAdminError.js`) | messaggio d'errore delle schede admin; con la sessione scaduta torna al login | | tutte le schede admin |
 | `AddressField` (`src/Components/AddressField/AddressField.js`), dal 24/10/2026 | campo indirizzo con i suggerimenti di Photon; l'indirizzo vale solo se scelto dall'elenco | `value`, `onChange`, `onSelect` (indirizzo scelto con le coordinate), `center` (indirizzi vicini per primi), `placeholder`, `error` | carrello (consegna), scheda Consegne (pizzeria) |
-| `Modal` (`src/Components/Modal/Modal.js`) | finestra "Maggiori info" del piatto | `image` dal 24/10/2026: foto grande in alto; `ingredients` dal 03/11/2026: riga "Ingredienti", solo se scritti | card del menu |
+| `Modal` (`src/Components/Modal/Modal.js`) | finestra sopra la pagina, si chiude toccando | `image` dal 24/10/2026: foto grande in alto; `ingredients` dal 03/11/2026: riga "Ingredienti", solo se scritti; `children` dal 03/11/2026: contenuto libero al posto di descrizione e allergeni | "Maggiori info" del piatto, finestra Info del locale |
+| `PlaceInfo` (`src/Components/PlaceInfo/PlaceInfo.js`), dal 03/11/2026 | finestra Info del locale, costruita con `Modal` | `name`, `info` (da `GET /api/info`), `onClose` | menu del cliente |
 | `PickImageButton` (`src/Pages/Admin/PickImageButton.js`), dal 03/11/2026 | pulsante che apre la scelta di una foto dal dispositivo | `label`, `variant`, `disabled`, `onPick` (foto scelta) | logo (Ristorante), foto del piatto (Menu) |
 
 - Restano con uno stile proprio perché non sono pulsanti normali: la barra "Vedi ordine" su smartphone, i pulsanti +/- delle quantità, le fasce orarie del carrello, "Aggiungi" della card (fa parte della card cliccabile) e il campo di ricerca (ha l'icona e un suo stile).
@@ -483,6 +571,16 @@ erDiagram
     text restaurant_name "di base Wellness Pizza"
     text accent_color "di base #ec7d6a"
     text logo_url
+    text pizzeria_phone "solo cifre, facoltativo"
+    boolean accepts_cash "contanti"
+    boolean accepts_card "carta o bancomat"
+    int min_notice_minutes "preavviso, di base 30"
+  }
+  closures {
+    int id PK
+    date first_day
+    date last_day
+    text reason "motivo, facoltativo"
   }
   images {
     text key PK "logo oppure dish-numero"
@@ -533,7 +631,8 @@ erDiagram
     text customer_address "solo consegna"
     timestamp scheduled_at "orario di ritiro o consegna"
     int driver_id FK "solo consegna, scelto dall'admin"
-    text status "nuovo, in_preparazione, pronto, completato"
+    text status "nuovo, in_preparazione, pronto, completato, annullato"
+    text payment_method "contanti o carta, solo ritiro e consegna"
     float customer_lat "solo consegna, dal suggerimento"
     float customer_lon "solo consegna"
     numeric delivery_km "distanza in linea d'aria"
@@ -571,21 +670,25 @@ erDiagram
 |---|---|---|
 | `GET /api/health` | risponde "ok" e sveglia il database | tutti |
 | `GET /api/menu` | categorie con almeno un piatto visibile, ognuna con i suoi piatti visibili | tutti |
-| `GET /api/slots?type=ritiro&dishes=2` | fasce orarie ancora libere per quel tipo e quel numero di pizze | tutti |
+| `GET /api/slots?type=ritiro&dishes=2` | fasce orarie ancora libere per quel tipo e quel numero di pizze; se oggi è un giorno di chiusura, il motivo | tutti |
 | `POST /api/orders` | salva un ordine e restituisce numero, costo di consegna e totale | tutti |
 | `GET /api/delivery` | se le consegne sono attive, zona, ordine minimo e fasce di costo | tutti |
 | `GET /api/delivery/quote?lat=...&lon=...` | distanza, se è nella zona e costo per un indirizzo | tutti |
 | `GET /api/settings` | nome, colore e logo del locale | tutti |
+| `GET /api/info` | telefono, indirizzo, orari, prossime 5 chiusure e pagamenti accettati | tutti |
 | `GET /api/images/:key` | logo o foto di un piatto | tutti |
 | `POST /api/admin/login` e `/logout` | entrata e uscita admin | admin |
 | `GET /api/admin/orders` | 100 ordini, prima quelli da completare, con tavolo o cliente, tipo, ora, stato, driver, piatti, totale | admin |
-| `PUT /api/admin/orders/:id/status` | cambia lo stato di un ordine | admin |
+| `PUT /api/admin/orders/:id/status` | cambia lo stato di un ordine o lo annulla | admin |
 | `PUT /api/admin/orders/:id/driver` | assegna o toglie il driver di una consegna | admin |
 | `GET` / `PUT /api/admin/opening-hours` | legge e salva gli orari dei 7 giorni | admin |
 | `GET` / `POST` / `PATCH` / `DELETE /api/admin/drivers` | elenca, aggiunge, mette in servizio o toglie, rimuove driver | admin |
 | `GET` / `POST` / `DELETE /api/admin/tablets` | elenca, registra e rimuove tablet | admin |
-| `GET` / `PUT /api/admin/delivery` | legge e salva pizzeria, raggio, minimo e fasce di costo | admin |
-| `GET` / `PUT /api/admin/kitchen` | legge e salva pizze all'ora, pizze per ordine, ordini per telefono | admin |
+| `GET` / `PUT /api/admin/delivery` | legge zona e pizzeria e salva raggio, minimo e fasce di costo (l'indirizzo dal 03/11/2026 con `/api/admin/place`) | admin |
+| `GET` / `PUT /api/admin/kitchen` | legge e salva pizze all'ora, pizze per ordine, ordini per telefono, preavviso | admin |
+| `GET` / `PUT /api/admin/place` | legge e salva telefono, indirizzo della pizzeria e pagamenti accettati | admin |
+| `GET` / `POST /api/admin/closures`, `DELETE /api/admin/closures/:id` | elenca le chiusure non ancora finite, ne aggiunge una, la toglie | admin |
+| `GET /api/admin/takings?day=2026-11-03` | tutti gli ordini di un giorno, annullati compresi | admin |
 | `PUT /api/admin/brand` | salva nome e colore | admin |
 | `PUT` / `DELETE /api/admin/images/:key` | carica (il corpo è l'immagine) o toglie il logo o la foto di un piatto | admin |
 | `GET /api/admin/menu` | tutte le categorie, anche vuote, con il numero di piatti; tutti i piatti, anche nascosti; elenco dei 14 allergeni | admin |
@@ -616,6 +719,7 @@ Rispetto al piano iniziale `GET /api/categories` e `GET /api/dishes` sono divent
 | 15. Piccole cose | test automatico riscritto, avvisi tolti | fatta il 24/10/2026 |
 | 16. Cucina, Cassa e Rider | ordini divisi per chi ci lavora, suono per sotto-scheda | fatta il 24/10/2026 |
 | 17. Gestione del menu | scheda Menu: categorie e piatti, allergeni, ingredienti, foto, piatti nascosti | fatta il 03/11/2026, vedi "Gestione del menu" |
+| 18. Locale, pagamenti, chiusure, annullamento, incassi | schede Locale e Incassi, finestra Info, scelta del pagamento, annullamento, chiusure e preavviso, rotellina admin, icone, README | fatta il 03/11/2026, vedi "Locale, pagamenti, chiusure, annullamento e incassi" |
 
 Prove fatte il 22/10/2026 su PC (1440x900), smartphone (390x844), tablet verticale (820x1180) e orizzontale (1180x820): ordine al tavolo scritto a mano, consegna, errore senza tavolo, login sbagliato e giusto, registrazione tablet, ordine con tavolo automatico, ordine visto dall'admin. Le API sono state provate anche con dati sbagliati (tavolo mancante, telefono non valido, piatto inesistente, codice tablet falso, CORS da un sito non autorizzato).
 
@@ -630,7 +734,7 @@ Prove della fase 8 (22/10/2026): nessun driver in servizio = nessuna fascia di c
 | 3 | in `server/`: `npm run dev` (server su `http://localhost:4000`) |
 | 4 | nella cartella principale: `npm start` (app su `http://localhost:3000`, legge l'indirizzo del server da `.env.development`) |
 | 5 | solo per un database creato prima del 24/10/2026: in `server/` `npm run load-photos` per le foto di partenza |
-| 6 | area admin > Consegne: scegliere l'indirizzo della pizzeria e salvare, altrimenti le consegne restano ferme |
+| 6 | aprire `http://localhost:3000/#/Admin`; area admin > Locale: scegliere l'indirizzo della pizzeria e salvare, altrimenti le consegne restano ferme; lì anche telefono, pagamenti, orari e chiusure |
 
 ## Come metterlo online
 
@@ -643,7 +747,7 @@ Prove della fase 8 (22/10/2026): nessun driver in servizio = nessuna fascia di c
 | 5 | GitHub > Settings > Pages | Source: "GitHub Actions" |
 | 6 | GitHub > Settings > Secrets and variables > Actions > Variables | `API_URL` = indirizzo del servizio Render (senza `/` finale) |
 | 7 | PC | `git push` su main: GitHub Actions pubblica l'app su `https://josecontis.github.io/RestaurantManager/` |
-| 8 | area admin online | scheda Consegne: indirizzo della pizzeria; scheda Ristorante: nome, colore e logo se diversi da quelli di partenza |
+| 8 | area admin online (indirizzo del sito con `/#/Admin` in fondo) | scheda Locale: indirizzo, telefono, pagamenti, orari; scheda Ristorante: nome, colore e logo se diversi da quelli di partenza; scheda Menu: piatti e prezzi veri |
 
 La versione di Node su Render è fissata a 22 dal campo `engines` di `server/package.json`.
 
@@ -686,12 +790,13 @@ La versione di Node su Render è fissata a 22 dal campo `engines` di `server/pac
 - **Dati OpenStreetMap incompleti**: in Italia molti civici non ci sono; per questo il campo "Numero civico" compare quando il suggerimento non lo ha. Anche la qualità della ricerca varia: "via roma 1 molfetta" ha proposto solo un "Viale Molfetta" a Riccione.
 - **Avvisi**: le variabili non usate in `Modal.js` e `Sidebar.js` sono state tolte il 24/10/2026. La pubblicazione usa ancora `CI: false`. L'avviso della `key` mancante nella tendina è stato corretto il 22/10/2026.
 - **Limiti gratuiti**: Neon 1 GB, Render 750 ore al mese; Render dichiara che il piano gratuito non è per la produzione. Offerte verificate il 22/10/2026. Le immagini occupano poco: le 8 foto di partenza circa 1 MB.
-- **Fuori da questo lavoro**: gestione del menu dall'area admin (pizze, prezzi, ingredienti; fatta il 03/11/2026), icone del menu laterale sempre bianche, date speciali di chiusura (ferie, festivi), accesso dei driver dal loro telefono. Quelli da fare sono nella sezione "Prossimi passi".
+- **Fuori da questo lavoro**: gestione del menu dall'area admin (pizze, prezzi, ingredienti; fatta il 03/11/2026), icone del menu laterale sempre bianche (corrette il 03/11/2026), date speciali di chiusura (ferie, festivi; fatte il 03/11/2026), accesso dei driver dal loro telefono. Quelli da fare sono nella sezione "Prossimi passi".
+- **Pubblicazione automatica in errore**: dal 22/10/2026 ogni push su main fa partire GitHub Actions, che fallisce con "Get Pages site failed" perché GitHub Pages non è ancora attivo (passo 5 di "Come metterlo online"). GitHub segna il commit con una X rossa e può mandare una mail: smette da solo dopo la messa online.
 - **Database già esistente**: la colonna `driver_id` è dentro la creazione della tabella `orders`, quindi un database creato prima di questa fase non la riceve da solo. Su Neon non c'è ancora nessun database, quindi oggi non serve niente; il database di prova sul PC l'ho aggiornato a mano.
 
 ## Prossimi passi
 
-Cose da fare prossimamente, nell'ordine suggerito. Al 03/11/2026 sono fatti i punti 5, 6 e 8-15; del 7 la capienza della cucina.
+Cose da fare prossimamente, nell'ordine suggerito. Al 03/11/2026 sono fatti i punti 2-15: resta la messa online.
 
 ### Da completare
 
@@ -703,7 +808,7 @@ Cose da fare prossimamente, nell'ordine suggerito. Al 03/11/2026 sono fatti i pu
 | 4 | Componenti riusabili nell'admin | **fatto il 22/10/2026** | |
 | 5 | **Gestione del menu dall'admin** | **fatto il 03/11/2026**, vedi "Gestione del menu" | gli ingredienti servono anche al chatbot (idea A) |
 | 6 | **Stati dell'ordine**, **avviso sonoro** per un ordine nuovo, **ordini ordinati per orario** | **fatto il 24/10/2026**, vedi "Stati dell'ordine" | |
-| 7 | **Orari: date speciali di chiusura** (ferie, festivi) e **preavviso** modificabile dall'admin | oggi solo giorni della settimana; il preavviso è nel codice (`server/slots.js:7`). La capienza della cucina è **fatta il 24/10/2026** (pizze all'ora) | |
+| 7 | **Orari: date speciali di chiusura** (ferie, festivi) e **preavviso** modificabile dall'admin | **fatto il 03/11/2026**, vedi "Locale, pagamenti, chiusure, annullamento e incassi"; la capienza della cucina il 24/10/2026 | |
 | 8 | **Consegna: zona servita, costo di consegna, ordine minimo** | **fatto il 24/10/2026**, vedi "Consegna, limiti, ringraziamento e aspetto del locale" | |
 | 9 | **Piccole cose**: limite ai tentativi di login admin, test automatico, avvisi React | **fatto il 24/10/2026** | |
 | 10 | **Indirizzi suggeriti mentre si scrive** | **fatto il 24/10/2026** con Photon (OpenStreetMap, gratuito) invece di Google, che chiede una carta di credito | le coordinate salvate servono anche all'idea C |
@@ -712,6 +817,23 @@ Cose da fare prossimamente, nell'ordine suggerito. Al 03/11/2026 sono fatti i pu
 | 13 | **Ordini ripetuti e troppi ordini** | **fatto il 24/10/2026** come capacità della cucina (pizze all'ora), pizze per ordine e ordini al giorno per telefono | non c'è un limite per indirizzo di rete (i tablet del locale lo condividono); si collega ancora all'idea B (ordini doppi) |
 | 14 | **Icona della scheda del browser e sito "white label"** | **fatto il 24/10/2026**: nome, colore e logo dalla scheda Ristorante; icona e titolo di partenza nuovi | dal 03/11/2026 anche il menu si cambia dall'admin (punto 5) |
 | 15 | **Foto vere delle pizze, visibili e cliccabili** | **fatto il 24/10/2026**: foto rotonde nelle card, grandi toccandole, 8 foto di partenza | |
+
+### Sviluppi futuri (analisi del 03/11/2026)
+
+Dall'analisi di tutto il sito fatta il 03/11/2026: l'utente ha scelto di fare subito Locale, annullamento, pagamenti, chiusure, incassi, rotellina admin, icone e README, e di tenere qui il resto per quando servirà. Verificati nel codice il 03/11/2026.
+
+| Cosa manca | Perché serve | Note per quando si comincia |
+|---|---|---|
+| **Messa online** (punto 1) | oggi il sito funziona solo sul PC | account Neon e Render da creare (utente); poi attivare GitHub Pages, così smette anche l'errore della pubblicazione automatica |
+| **Note sull'ordine** | il cliente non può scrivere "senza cipolla" o "citofono rotto" | campo facoltativo nel carrello, salvato sull'ordine e mostrato sulla card; serve un limite di lunghezza |
+| **Account separati per cuoco, cassa e rider** | oggi tutti entrano con lo stesso login admin e vedono tutto, anche Incassi e Menu | ogni account vede solo le sue schede; si collega all'**accesso dei driver dal loro telefono** |
+| **Stato dell'ordine per il cliente** | dopo la schermata "Grazie" il cliente non sa a che punto è | pagina con numero e stato che si aggiorna da sola; va protetta, per non far vedere gli ordini degli altri |
+| **Cambio password admin dall'app** | oggi si cambia solo dal terminale con `npm run create-admin` | campo "password attuale" + "nuova password" |
+| **Aggiunte e varianti** | doppia mozzarella, impasto senza glutine, pizza baby | prezzo in più per variante; tocca menu, carrello, ordine e incassi |
+| **Ordini per i giorni successivi** | oggi si prenota solo per lo stesso giorno (decisione 10) | scelta del giorno nel carrello; tocca fasce, chiusure e incassi |
+| **Privacy** | il sito raccoglie nome, telefono e indirizzo senza informativa e li conserva per sempre | per una demo va bene; con clienti veri servono informativa e un tempo di conservazione. ⚠️ Da verificare con chi se ne intende |
+| **Mappa Google** e **ordini vicini allo stesso driver** | indicati dall'utente il 24/10/2026, vedi sotto | |
+| **Idee AI** | vedi "Nuove idee con l'AI" | il chatbot sul menu ora ha gli ingredienti |
 
 ### Da fare più avanti (indicati dall'utente il 24/10/2026)
 
@@ -809,6 +931,15 @@ Note sulle idee:
 | 48 | Foto dei piatti | spostate dalla scheda Ristorante al form del piatto, inviate con "Salva" | utente ("sposta pure le foto"), 03/11/2026 |
 | 49 | Regole di categorie e piatti | categoria 2-40 caratteri con nome unico; piatto 2-60 caratteri con nome unico nella categoria; prezzo da 0,10 a 500 euro; descrizione fino a 300 e ingredienti fino a 500 caratteri; eliminazione del piatto con conferma in due tocchi | scelta mia, 03/11/2026 |
 | 50 | Nome e posto della scheda | "Menu", subito dopo "Ordini"; nei testi "piatto" invece di "pizza", perché una categoria può contenere altro | scelta mia, 03/11/2026 |
+| 51 | Cosa fare dell'analisi del 03/11/2026 | fare subito telefono e info del locale, annullamento, pagamento, chiusure e preavviso, incassi, rotellina admin, icone e README; il resto in "Sviluppi futuri" di questo documento | utente, 03/11/2026 |
+| 52 | Telefono, indirizzo, orari e chiusure | scheda admin a parte, "Locale", per le informazioni fisse di ogni pizzeria che usa il sito; l'indirizzo esce da Consegne, gli orari da "Orari", che diventa "Cucina" | utente (scheda a parte), tra le opzioni proposte per la disposizione, 03/11/2026 |
+| 53 | Dove il cliente vede le informazioni | finestra "Info" accanto al nome del locale e numero nei messaggi "chiama la pizzeria" | utente, tra le opzioni proposte, 03/11/2026 |
+| 54 | Pagamento | il cliente sceglie contanti o carta per ritiro e consegna tra quelli attivati dall'admin; scelta sulla card; al tavolo in cassa; niente pagamento online | utente, tra le opzioni proposte, 03/11/2026 |
+| 55 | Annullamento | fino a Pronto, con conferma, libera il posto e il limite per telefono, non conta negli incassi, non si ripristina | utente, tra le opzioni proposte, 03/11/2026 |
+| 56 | Chiusure | periodi dal-al con motivo facoltativo, mostrati al cliente; valgono solo per ritiro e consegna | utente (periodi con motivo); solo ritiro e consegna scelta mia, come gli orari, 03/11/2026 |
+| 57 | Incassi | scheda per giorno: incassato, da incassare, annullati, per tipo e per pagamento, con gli ordini del giorno; senza ricerca | utente, tra le opzioni proposte, 03/11/2026 |
+| 58 | Rotellina admin | visibile solo dove l'admin ha fatto il login; si entra con `/#/Admin` | utente, tra le opzioni proposte, 03/11/2026 |
+| 59 | Dettagli | pagamenti accettati nella scheda Locale; preavviso da 0 a 240 minuti nella scheda Cucina; motivo fino a 60 caratteri; ordine delle schede Ordini, Menu, Incassi, Consegne, Driver, Cucina, Tablet, Ristorante, Locale; README in inglese come quello del portfolio | scelta mia, 03/11/2026 |
 
 ## Fonti (verificate il 22/10/2026 e il 24/10/2026)
 
