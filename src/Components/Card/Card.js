@@ -53,6 +53,7 @@ export const Card = ({ cards, onSelect }) => {
             onClose={() => setMoreInfo(!moreInfo)}
             title={el.name}
             description={el.description}
+            ingredients={el.ingredients}
             info={el.info}
             image={imageSrc(el.imageUrl)}
           />
