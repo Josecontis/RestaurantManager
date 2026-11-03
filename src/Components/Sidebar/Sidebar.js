@@ -1,4 +1,5 @@
 import "./Sidebar.css";
+import { getAdmin } from "../../api";
 import { ClocheIcon } from "../Assets/ClocheIcon";
 import { SettingsIcon } from "../Assets/SettingsIcon";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -8,11 +9,17 @@ export const Sidebar = () => {
   const location = useLocation();
   const isActive = location.pathname.split("/")[1] || "Orders";
   const navigate = useNavigate();
+  // White on the colored square of the open page, colored on the others
+  const iconColor = (element) =>
+    isActive === element ? "#ffffff" : "var(--accent)";
   const IconList = [
-    <ClocheIcon size={24} color={isActive ? "#ffffff" : "var(--accent)"} />,
-    <SettingsIcon size={24} color={isActive ? "#ffffff" : "var(--accent)"} />,
+    <ClocheIcon size={24} color={iconColor("Orders")} />,
+    <SettingsIcon size={24} color={iconColor("Admin")} />,
   ];
-  const menuList = ["Orders", "Admin"];
+  // Customers do not see the admin area: only a device where the admin logged in.
+  // The first time it is opened with /#/Admin at the end of the site address.
+  const menuList =
+    getAdmin() || isActive === "Admin" ? ["Orders", "Admin"] : ["Orders"];
   return (
     <>
       <div className="navigation">
