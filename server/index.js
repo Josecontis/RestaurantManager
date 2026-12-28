@@ -3,8 +3,10 @@ import express from "express";
 import {
   clearLoginFailures,
   createSession,
+  deleteOtherSessions,
   deleteSession,
   findTablet,
+  hashPassword,
   hashSecret,
   loginLockMinutes,
   newSecret,
@@ -537,6 +539,58 @@ app.post("/api/admin/login", async (req, res) => {
 
 app.post("/api/admin/logout", requireAdmin, async (req, res) => {
   await deleteSession(req.adminToken);
+  res.status(204).end();
+});
+
+// Same minimum as scripts/create-admin.js
+const MIN_PASSWORD = 8;
+const MAX_PASSWORD = 200;
+
+// Wrong current passwords answer 400, because in the app 401 means session expired.
+// They share the lock of the login: a stolen session cannot be used to guess it.
+app.put("/api/admin/password", requireAdmin, async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (typeof currentPassword !== "string" || currentPassword === "") {
+    throw new RequestError("Scrivi la password attuale");
+  }
+  // Not trimmed: spaces are part of a password, as in the login
+  if (
+    typeof newPassword !== "string" ||
+    newPassword.length < MIN_PASSWORD ||
+    newPassword.length > MAX_PASSWORD
+  ) {
+    throw new RequestError(
+      `La nuova password deve avere da ${MIN_PASSWORD} a ${MAX_PASSWORD} caratteri`
+    );
+  }
+  if (newPassword === currentPassword) {
+    throw new RequestError("La nuova password deve essere diversa da quella attuale");
+  }
+  const { rows } = await query(
+    "SELECT password_hash FROM admins WHERE id = $1",
+    [req.admin.id]
+  );
+  const lockMinutes = loginLockMinutes(req.ip);
+  if (lockMinutes > 0) {
+    throw new RequestError(
+      `Troppe password sbagliate: riprova tra ${lockMinutes} minuti`,
+      429
+    );
+  }
+  // Counted before the slow check, so many requests at once cannot get past the lock
+  recordLoginFailure(req.ip);
+  if (!(await verifyPassword(currentPassword, rows[0].password_hash))) {
+    throw new RequestError("La password attuale non è corretta");
+  }
+  clearLoginFailures(req.ip);
+  const passwordHash = await hashPassword(newPassword);
+  await transaction(async (client) => {
+    await client.query("UPDATE admins SET password_hash = $1 WHERE id = $2", [
+      passwordHash,
+      req.admin.id,
+    ]);
+    await deleteOtherSessions(client, req.admin.id, req.adminToken);
+  });
   res.status(204).end();
 });
 

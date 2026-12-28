@@ -295,6 +295,13 @@ export const adminLogout = async () => {
   }
 };
 
+// This device stays logged in, the others of the same admin are logged out
+export const changeAdminPassword = (currentPassword, newPassword) =>
+  adminRequest("/api/admin/password", {
+    method: "PUT",
+    body: { currentPassword, newPassword },
+  });
+
 export const getAdminOrders = () => adminRequest("/api/admin/orders");
 
 // status: "nuovo", "in_preparazione", "pronto" or "completato"

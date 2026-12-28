@@ -87,6 +87,13 @@ export const createSession = async (adminId) => {
 export const deleteSession = (token) =>
   query("DELETE FROM admin_sessions WHERE token_hash = $1", [sha256(token)]);
 
+// Logs out the other devices of the same admin, inside the caller's transaction
+export const deleteOtherSessions = (client, adminId, token) =>
+  client.query(
+    "DELETE FROM admin_sessions WHERE admin_id = $1 AND token_hash <> $2",
+    [adminId, sha256(token)]
+  );
+
 const bearerToken = (req) => {
   const header = req.get("Authorization") || "";
   return header.startsWith("Bearer ") ? header.slice(7) : null;

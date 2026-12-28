@@ -8,6 +8,7 @@ import { AdminKitchen } from "./AdminKitchen";
 import { AdminLogin } from "./AdminLogin";
 import { AdminMenu } from "./AdminMenu";
 import { AdminOrders } from "./AdminOrders";
+import { AdminPassword } from "./AdminPassword";
 import { AdminPlace } from "./AdminPlace";
 import { AdminTablets } from "./AdminTablets";
 import { AdminTakings } from "./AdminTakings";
@@ -28,13 +29,18 @@ const sections = [
 export const Admin = () => {
   const [admin, setAdmin] = useState(getAdmin());
   const [selectedSection, setSelectedSection] = useState(0);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const Section = sections[selectedSection].component;
-  const handleUnauthorized = useCallback(() => setAdmin(null), []);
+  const handleUnauthorized = useCallback(() => {
+    setIsChangingPassword(false);
+    setAdmin(null);
+  }, []);
 
   const logout = async () => {
     try {
       await adminLogout();
     } catch {}
+    setIsChangingPassword(false);
     setAdmin(null);
   };
 
@@ -53,10 +59,24 @@ export const Admin = () => {
           <div className="admin-title">Area admin</div>
           <div className="admin-subtitle">Accesso come {admin.username}</div>
         </div>
-        <Button variant="secondary" onClick={logout}>
-          Esci
-        </Button>
+        <div className="admin-header-actions">
+          <Button
+            variant="secondary"
+            onClick={() => setIsChangingPassword(true)}
+          >
+            Cambia password
+          </Button>
+          <Button variant="secondary" onClick={logout}>
+            Esci
+          </Button>
+        </div>
       </div>
+      {isChangingPassword && (
+        <AdminPassword
+          onClose={() => setIsChangingPassword(false)}
+          onUnauthorized={handleUnauthorized}
+        />
+      )}
       <ul className="tab-container admin-tabs">
         {sections.map((item, index) => (
           <li
