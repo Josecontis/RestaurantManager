@@ -243,11 +243,16 @@ export const Orders = ({
             </div>
             <ul className="orders-list">
               {foods.map((el) => (
-                <li key={el.id} className="orders-item">
+                <li key={el.key} className="orders-item">
                   <div className="orders-item-name">{el.name}</div>
+                  {el.extras.length !== 0 && (
+                    <div className="orders-item-extras">
+                      {el.extras.map((extra) => extra.name).join(", ")}
+                    </div>
+                  )}
                   <div className="orders-item-row">
                     <div className="orders-quantity">
-                      <button onClick={() => onRemove(el.id)}>-</button>
+                      <button onClick={() => onRemove(el.key)}>-</button>
                       <span>{el.quantity}</span>
                       <button onClick={() => onAdd(el)}>+</button>
                     </div>

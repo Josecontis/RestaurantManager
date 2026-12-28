@@ -1,0 +1,60 @@
+/* A long list scrolls by itself: price and buttons stay on the screen */
+.extras-picker-list {
+    max-height: 45vh;
+    overflow-y: auto;
+}
+
+.extras-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 4px;
+    border-bottom: 1px solid #2e303f;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.extras-picker-item input {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.extras-picker-name {
+    flex: 1;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+
+.extras-picker-extra-price {
+    white-space: nowrap;
+}
+
+.extras-picker-note {
+    margin-top: 12px;
+    color: #b0b5c1;
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.extras-picker-price {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 15px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.extras-picker-button {
+    width: 100%;
+    margin-top: 12px;
+}
+
+/* A phone held sideways: the whole window must stay on the screen */
+@media (max-height: 450px) {
+    .extras-picker-list {
+        max-height: 22vh;
+    }
+}

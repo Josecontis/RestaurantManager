@@ -183,6 +183,15 @@
     border-bottom: 1px solid #2e303f;
 }
 
+/* One extra per line, bright: the cook must not miss it */
+.admin-card-extra {
+    display: block;
+    margin-top: 3px;
+    padding-left: 14px;
+    color: var(--accent);
+    font-weight: 600;
+}
+
 .admin-card-total {
     font-size: 17px;
     font-weight: 600;
@@ -434,6 +443,10 @@
 
 .admin-menu-add .text-field {
     max-width: none;
+}
+
+.admin-menu .admin-extras-price {
+    max-width: 130px;
 }
 
 .admin-menu-dishes-header {
@@ -709,6 +722,12 @@
 
     .admin-dish-grid {
         grid-template-columns: 1fr;
+    }
+
+    /* The buttons of a category do not fit on one line of a phone */
+    .admin-menu .list-row-actions {
+        flex-shrink: 1;
+        flex-wrap: wrap;
     }
 
     /* All sections stay visible on a phone: each tab as wide as its name */

@@ -80,6 +80,21 @@ CREATE TABLE IF NOT EXISTS order_items (
   unit_price NUMERIC(8, 2) NOT NULL
 );
 
+-- Extras and variants of a category, like "Doppia mozzarella" or "Baby", valid for all
+-- its dishes. The price is added to the one of the dish: negative when it costs less.
+CREATE TABLE IF NOT EXISTS extras (
+  id SERIAL PRIMARY KEY,
+  category_id INTEGER NOT NULL REFERENCES categories (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  price NUMERIC(8, 2) NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS extras_category_name ON extras (category_id, lower(name));
+
+-- Extras chosen with the dish, already counted in unit_price: [{ "name", "price" }].
+-- A copy, so changing or deleting an extra does not touch past orders.
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS extras JSONB NOT NULL DEFAULT '[]';
+
 CREATE TABLE IF NOT EXISTS admins (
   id SERIAL PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,

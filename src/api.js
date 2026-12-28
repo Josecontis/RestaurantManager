@@ -155,7 +155,17 @@ const adminRequest = async (path, options = {}) => {
   }
 };
 
+// Each category also has extras: [{ id, name, price }], a negative price costs less
 export const getMenu = () => request("/api/menu");
+
+// "+ 1,50 €", "- 1,00 €", or nothing when the price of the dish does not change
+export const formatExtraPrice = (price) =>
+  price === 0
+    ? ""
+    : `${price > 0 ? "+" : "-"} ${Math.abs(price).toLocaleString("it-IT", {
+        style: "currency",
+        currency: "EUR",
+      })}`;
 
 // { name, accentColor, logoUrl } of the restaurant
 export const getBrand = () => request("/api/settings");
@@ -334,7 +344,7 @@ export const uploadImage = (key, image) =>
 export const removeImage = (key) =>
   adminRequest(`/api/admin/images/${key}`, { method: "DELETE" });
 
-// { categories: [{ id, name, dishCount }], allergens: [names],
+// { categories: [{ id, name, dishCount, extras: [{ id, name, price }] }], allergens: [names],
 //   dishes: [{ id, categoryId, name, description, price, allergens: [names],
 //   ingredients, imageUrl, isVisible }] }, hidden dishes and empty categories too
 export const getAdminMenu = () => adminRequest("/api/admin/menu");
@@ -351,6 +361,19 @@ export const saveCategoryOrder = (ids) =>
 
 export const removeCategory = (id) =>
   adminRequest(`/api/admin/categories/${id}`, { method: "DELETE" });
+
+// extra: { name, price }, valid for all the dishes of the category
+export const addExtra = (categoryId, extra) =>
+  adminRequest(`/api/admin/categories/${categoryId}/extras`, {
+    method: "POST",
+    body: extra,
+  });
+
+export const saveExtra = (id, extra) =>
+  adminRequest(`/api/admin/extras/${id}`, { method: "PUT", body: extra });
+
+export const removeExtra = (id) =>
+  adminRequest(`/api/admin/extras/${id}`, { method: "DELETE" });
 
 // dish: { categoryId, name, description, price, ingredients, allergens: [names], isVisible };
 // returns { id }

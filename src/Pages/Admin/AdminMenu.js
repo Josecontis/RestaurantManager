@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   addCategory,
   getAdminMenu,
@@ -14,6 +14,7 @@ import { Button } from "../../Components/Button/Button";
 import { ListRow } from "../../Components/ListRow/ListRow";
 import { TextField } from "../../Components/TextField/TextField";
 import { AdminDishForm } from "./AdminDishForm";
+import { AdminExtras } from "./AdminExtras";
 import { useAdminError } from "./useAdminError";
 
 const formatPrice = (price) =>
@@ -28,6 +29,8 @@ export const AdminMenu = ({ onUnauthorized }) => {
   const [newCategory, setNewCategory] = useState("");
   // Category being renamed: { id, name }
   const [renaming, setRenaming] = useState(null);
+  // Category whose extras are open
+  const [extrasId, setExtrasId] = useState(null);
   // Dish open in the form: "new", the id of a dish, or null
   const [editingId, setEditingId] = useState(null);
   const [error, setError, handleError] = useAdminError(onUnauthorized);
@@ -145,8 +148,8 @@ export const AdminMenu = ({ onUnauthorized }) => {
                   </Button>
                 </ListRow>
               ) : (
+                <Fragment key={category.id}>
                 <ListRow
-                  key={category.id}
                   title={category.name}
                   note={dishCountLabel(category.dishCount)}
                 >
@@ -172,6 +175,15 @@ export const AdminMenu = ({ onUnauthorized }) => {
                   </Button>
                   <Button
                     variant="secondary"
+                    aria-expanded={extrasId === category.id}
+                    onClick={() =>
+                      setExtrasId(extrasId === category.id ? null : category.id)
+                    }
+                  >
+                    Aggiunte ({category.extras.length})
+                  </Button>
+                  <Button
+                    variant="secondary"
                     onClick={() => {
                       setError(null);
                       setRenaming({ id: category.id, name: category.name });
@@ -186,6 +198,16 @@ export const AdminMenu = ({ onUnauthorized }) => {
                     Elimina
                   </Button>
                 </ListRow>
+                {extrasId === category.id && (
+                  <li className="admin-menu-editing">
+                    <AdminExtras
+                      category={category}
+                      onChange={load}
+                      onUnauthorized={onUnauthorized}
+                    />
+                  </li>
+                )}
+                </Fragment>
               )
             )}
           </ul>

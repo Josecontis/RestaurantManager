@@ -8,6 +8,10 @@ import {
 } from "../../api";
 import { useBrand } from "../../brand";
 import { Button } from "../../Components/Button/Button";
+import {
+  ExtrasPicker,
+  priceWithExtras,
+} from "../../Components/ExtrasPicker/ExtrasPicker";
 import { Orders } from "../../Components/Orders/Orders";
 import { OrderStatus } from "../../Components/OrderStatus/OrderStatus";
 import { PlaceInfo } from "../../Components/PlaceInfo/PlaceInfo";
@@ -23,6 +27,8 @@ export const Home = () => {
   const [menuAttempt, setMenuAttempt] = useState(0);
   const [isMenuSlow, setIsMenuSlow] = useState(false);
   const [orders, setOrders] = useState([]);
+  // Dish whose extras are being chosen
+  const [choosingDish, setChoosingDish] = useState(null);
   const [orderType, setOrderType] = useState(orderTypes[0]);
   const [lastOrder, setLastOrder] = useState(null);
   const [isSending, setIsSending] = useState(false);
@@ -69,29 +75,45 @@ export const Home = () => {
     };
   }, [menuAttempt]);
 
-  const addToOrder = (food) => {
+  // line: { key, id, name, extras, price } of a dish with its chosen extras
+  const addToOrder = (line) => {
     setLastOrder(null);
     setOrderError(null);
     setOrders((prevElems) =>
-      prevElems.some((el) => el.id === food.id)
+      prevElems.some((el) => el.key === line.key)
         ? prevElems.map((el) =>
-            el.id === food.id ? { ...el, quantity: el.quantity + 1 } : el
+            el.key === line.key ? { ...el, quantity: el.quantity + 1 } : el
           )
-        : [
-            ...prevElems,
-            { id: food.id, name: food.name, price: food.price, quantity: 1 },
-          ]
+        : [...prevElems, { ...line, quantity: 1 }]
     );
   };
+
+  // The same dish with other extras is another line of the order
+  const addDish = (dish, extras) => {
+    setChoosingDish(null);
+    addToOrder({
+      key: [dish.id, ...extras.map((extra) => extra.id)].join("-"),
+      id: dish.id,
+      name: dish.name,
+      extras,
+      price: priceWithExtras(dish, extras),
+    });
+  };
+
+  // Without extras in its category the dish is added at once
+  const selectDish = (dish) =>
+    dish.extras?.length ? setChoosingDish(dish) : addDish(dish, []);
 
   // Stable, so the thank you screen keeps its timer while the page updates
   const closeThankYou = useCallback(() => setLastOrder(null), []);
 
-  const removeFromOrder = (id) => {
+  const removeFromOrder = (key) => {
     setOrderError(null);
     setOrders((prevElems) =>
       prevElems
-        .map((el) => (el.id === id ? { ...el, quantity: el.quantity - 1 } : el))
+        .map((el) =>
+          el.key === key ? { ...el, quantity: el.quantity - 1 } : el
+        )
         .filter((el) => el.quantity > 0)
     );
   };
@@ -102,7 +124,11 @@ export const Home = () => {
     try {
       const result = await sendOrder({
         orderType: orderTypeCode(orderType),
-        items: orders.map((el) => ({ dishId: el.id, quantity: el.quantity })),
+        items: orders.map((el) => ({
+          dishId: el.id,
+          quantity: el.quantity,
+          extraIds: el.extras.map((extra) => extra.id),
+        })),
         ...details,
       });
       setLastOrder({ ...details, ...result, foods: orders, orderType });
@@ -111,6 +137,8 @@ export const Home = () => {
       window.scrollTo(0, 0);
     } catch (error) {
       setOrderError(error.message);
+      // A dish or an extra may be gone: the customer chooses again from the new menu
+      setMenuAttempt((attempt) => attempt + 1);
     } finally {
       setIsSending(false);
     }
@@ -122,7 +150,7 @@ export const Home = () => {
       <Tab
         categories={menu}
         search={search}
-        order={addToOrder}
+        order={selectDish}
         onOrderTypeChange={(type) => {
           setOrderType(type);
           setOrderError(null);
@@ -194,6 +222,13 @@ export const Home = () => {
         onRemove={removeFromOrder}
         onConfirm={confirmOrder}
       />
+      {choosingDish && (
+        <ExtrasPicker
+          dish={choosingDish}
+          onAdd={addDish}
+          onClose={() => setChoosingDish(null)}
+        />
+      )}
       {lastOrder && <ThankYou order={lastOrder} onClose={closeThankYou} />}
       {isInfoOpen && info && (
         <PlaceInfo

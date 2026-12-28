@@ -190,6 +190,13 @@
     font-weight: 600;
 }
 
+.orders-item-extras {
+    margin-top: 3px;
+    color: #b0b5c1;
+    font-size: 13px;
+    line-height: 17px;
+}
+
 .orders-item-row {
     display: flex;
     justify-content: space-between;
@@ -261,7 +268,8 @@
 }
 
 .orders-list {
-    min-height: 80px;
+    /* One dish with its extras and its buttons is always whole */
+    min-height: 130px;
 }
 
 .orders-minimum {

@@ -32,7 +32,11 @@ export const Tab = ({ categories, search, order, onOrderTypeChange }) => {
             ].join(" ")
           ).includes(query)
         )
-        .map((dish) => ({ ...dish, info: dish.allergens })),
+        .map((dish) => ({
+          ...dish,
+          info: dish.allergens,
+          extras: category.extras,
+        })),
     }))
     .filter((item) => item.foods.length !== 0);
   const [selectedTab, setSelectedTab] = useState(0);

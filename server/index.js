@@ -53,6 +53,8 @@ const ORDER_STATUSES = [
 const PAYMENT_METHODS = ["contanti", "carta"];
 const MAX_ITEMS = 50;
 const MAX_QUANTITY = 50;
+const MAX_EXTRAS_PER_DISH = 10;
+const MAX_EXTRAS_PER_CATEGORY = 20;
 const MAX_TABLE = 999;
 const MAX_ID = 2147483647;
 
@@ -148,7 +150,18 @@ app.get("/api/health", async (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Categories with at least one visible dish, each with its visible dishes
+// A subquery and not a JOIN, which would repeat the dishes of the category
+const CATEGORY_EXTRAS = `COALESCE(
+         (SELECT json_agg(json_build_object(
+            'id', extras.id,
+            'name', extras.name,
+            'price', extras.price
+          ) ORDER BY extras.id)
+          FROM extras WHERE extras.category_id = categories.id),
+         '[]'
+       ) AS extras`;
+
+// Categories with at least one visible dish, each with its visible dishes and its extras
 app.get("/api/menu", async (req, res) => {
   const { rows } = await query(
     `SELECT categories.id, categories.name,
@@ -160,7 +173,8 @@ app.get("/api/menu", async (req, res) => {
          'allergens', dishes.allergens,
          'ingredients', dishes.ingredients,
          'imageUrl', dishes.image_url
-       ) ORDER BY dishes.id) AS dishes
+       ) ORDER BY dishes.id) AS dishes,
+       ${CATEGORY_EXTRAS}
      FROM categories
      JOIN dishes ON dishes.category_id = categories.id AND dishes.is_visible
      GROUP BY categories.id
@@ -189,6 +203,15 @@ app.get("/api/slots", async (req, res) => {
     closure,
   });
 });
+
+// Extras of a dish in the order: none when missing, null when not valid
+const readExtraIds = (value = []) =>
+  Array.isArray(value) &&
+  value.length <= MAX_EXTRAS_PER_DISH &&
+  new Set(value).size === value.length &&
+  value.every((id) => integer(id, 1, MAX_ID))
+    ? value
+    : null;
 
 const readOrder = async (req) => {
   const body = req.body || {};
@@ -224,8 +247,13 @@ const readOrder = async (req) => {
   order.items = body.items.map((item) => ({
     dishId: integer(item?.dishId, 1, 2147483647),
     quantity: integer(item?.quantity, 1, MAX_QUANTITY),
+    extraIds: readExtraIds(item?.extraIds),
   }));
-  if (order.items.some((item) => !item.dishId || !item.quantity)) {
+  if (
+    order.items.some(
+      (item) => !item.dishId || !item.quantity || !item.extraIds
+    )
+  ) {
     throw new RequestError("Piatti dell'ordine non validi");
   }
 
@@ -316,7 +344,8 @@ app.post("/api/orders", async (req, res) => {
     );
   }
   const { rows: dishes } = await query(
-    "SELECT id, price FROM dishes WHERE id = ANY($1::int[]) AND is_visible",
+    `SELECT id, name, price, category_id AS "categoryId"
+     FROM dishes WHERE id = ANY($1::int[]) AND is_visible`,
     [order.items.map((item) => item.dishId)]
   );
   const prices = new Map(
@@ -325,8 +354,38 @@ app.post("/api/orders", async (req, res) => {
   if (order.items.some((item) => !prices.has(item.dishId))) {
     throw new RequestError("Alcuni piatti non sono più disponibili");
   }
+  const categoryIds = new Map(dishes.map((dish) => [dish.id, dish.categoryId]));
+  const { rows: extras } = await query(
+    `SELECT id, category_id AS "categoryId", name, price::float8 AS price
+     FROM extras WHERE id = ANY($1::int[])
+     ORDER BY id`,
+    [order.items.flatMap((item) => item.extraIds)]
+  );
+  for (const item of order.items) {
+    item.extras = extras.filter(
+      (extra) =>
+        item.extraIds.includes(extra.id) &&
+        extra.categoryId === categoryIds.get(item.dishId)
+    );
+    if (item.extras.length !== item.extraIds.length) {
+      const { name } = dishes.find((dish) => dish.id === item.dishId);
+      throw new RequestError(
+        `Un'aggiunta di "${name}" non è più disponibile: togli il piatto dall'ordine e aggiungilo di nuovo`
+      );
+    }
+    // Price of the dish with its extras
+    item.unitCents = item.extras.reduce(
+      (sum, extra) => sum + Math.round(extra.price * 100),
+      prices.get(item.dishId)
+    );
+    if (item.unitCents < 0) {
+      throw new RequestError(
+        "Con queste aggiunte il prezzo di un piatto scende sotto zero: togline una"
+      );
+    }
+  }
   const totalCents = order.items.reduce(
-    (sum, item) => sum + prices.get(item.dishId) * item.quantity,
+    (sum, item) => sum + item.unitCents * item.quantity,
     0
   );
 
@@ -415,9 +474,15 @@ app.post("/api/orders", async (req, res) => {
     );
     for (const item of order.items) {
       await client.query(
-        `INSERT INTO order_items (order_id, dish_id, quantity, unit_price)
-         VALUES ($1, $2, $3, $4)`,
-        [rows[0].id, item.dishId, item.quantity, prices.get(item.dishId) / 100]
+        `INSERT INTO order_items (order_id, dish_id, quantity, unit_price, extras)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          rows[0].id,
+          item.dishId,
+          item.quantity,
+          item.unitCents / 100,
+          JSON.stringify(item.extras.map(({ name, price }) => ({ name, price }))),
+        ]
       );
     }
     return rows[0].id;
@@ -621,7 +686,8 @@ const ORDER_FIELDS = `orders.id,
        json_agg(json_build_object(
          'name', dishes.name,
          'quantity', order_items.quantity,
-         'unitPrice', order_items.unit_price
+         'unitPrice', order_items.unit_price,
+         'extras', order_items.extras
        ) ORDER BY order_items.id) AS items
      FROM orders
      JOIN order_items ON order_items.order_id = orders.id
@@ -940,7 +1006,8 @@ const FOREIGN_KEY_VIOLATION = "23503";
 app.get("/api/admin/menu", requireAdmin, async (req, res) => {
   const { rows: categories } = await query(
     `SELECT categories.id, categories.name,
-       COUNT(dishes.id)::int AS "dishCount"
+       COUNT(dishes.id)::int AS "dishCount",
+       ${CATEGORY_EXTRAS}
      FROM categories
      LEFT JOIN dishes ON dishes.category_id = categories.id
      GROUP BY categories.id
@@ -1072,6 +1139,82 @@ app.delete("/api/admin/categories/:id", requireAdmin, async (req, res) => {
     // A dish added in the meantime
     error.code === FOREIGN_KEY_VIOLATION ? notEmpty() : Promise.reject(error)
   );
+  res.status(204).end();
+});
+
+// Name and price of an extra; the price is negative when the dish costs less
+const readExtra = (body) => {
+  const name = text(body?.name, 2, 40);
+  if (!name) {
+    throw new RequestError("Il nome dell'aggiunta va da 2 a 40 caratteri");
+  }
+  const price = decimal(body?.price, -50, 50);
+  if (price === null || Math.abs(price * 100 - Math.round(price * 100)) > 1e-6) {
+    throw new RequestError(
+      "Il prezzo dell'aggiunta va da -50 a 50 euro, al massimo con i centesimi"
+    );
+  }
+  return { name, price: Math.round(price * 100) / 100 };
+};
+
+// "Baby" and "baby" in the same category would look like the same extra
+const extraError = (error) => {
+  if (error.code === UNIQUE_VIOLATION) {
+    throw new RequestError(
+      "In questa categoria c'è già un'aggiunta con questo nome",
+      409
+    );
+  }
+  if (error.code === FOREIGN_KEY_VIOLATION) {
+    throw new RequestError("Categoria non trovata", 404);
+  }
+  throw error;
+};
+
+app.post("/api/admin/categories/:id/extras", requireAdmin, async (req, res) => {
+  const categoryId = integer(Number(req.params.id), 1, MAX_ID);
+  if (!categoryId) {
+    throw new RequestError("Categoria non valida");
+  }
+  const extra = readExtra(req.body);
+  const { rows } = await query(
+    `INSERT INTO extras (category_id, name, price)
+     SELECT $1::int, $2::text, $3::numeric
+     WHERE (SELECT COUNT(*) FROM extras WHERE category_id = $1::int) < $4::int
+     RETURNING id`,
+    [categoryId, extra.name, extra.price, MAX_EXTRAS_PER_CATEGORY]
+  ).catch(extraError);
+  if (rows.length === 0) {
+    throw new RequestError(
+      `Una categoria può avere al massimo ${MAX_EXTRAS_PER_CATEGORY} aggiunte`,
+      409
+    );
+  }
+  res.status(201).json({ id: rows[0].id, ...extra });
+});
+
+app.put("/api/admin/extras/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Aggiunta non valida");
+  }
+  const extra = readExtra(req.body);
+  const { rowCount } = await query(
+    "UPDATE extras SET name = $1, price = $2 WHERE id = $3",
+    [extra.name, extra.price, id]
+  ).catch(extraError);
+  if (rowCount === 0) {
+    throw new RequestError("Aggiunta non trovata", 404);
+  }
+  res.status(204).end();
+});
+
+app.delete("/api/admin/extras/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Aggiunta non valida");
+  }
+  await query("DELETE FROM extras WHERE id = $1", [id]);
   res.status(204).end();
 });
 

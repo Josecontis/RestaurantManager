@@ -251,6 +251,11 @@ const OrderCard = ({ order, drivers, canChooseDriver, isBusy, onDriver, onStatus
           <li key={index}>
             <span>
               {item.quantity} x {item.name}
+              {item.extras.map((extra) => (
+                <span key={extra.name} className="admin-card-extra">
+                  {extra.name}
+                </span>
+              ))}
             </span>
             <span>{formatPrice(item.quantity * item.unitPrice)}</span>
           </li>
