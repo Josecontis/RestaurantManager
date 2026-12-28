@@ -1,6 +1,6 @@
 # RestaurantManager: server, database, tavoli e area admin
 
-Data: 22/10/2026, aggiornato il 03/11/2026 · Stato: fasi 1, 3-6 e 8-18 fatte e provate in locale; fasi 2 e 7 (account e messa online) da fare insieme
+Data: 22/10/2026, aggiornato il 28/12/2026 · Stato: fasi 1, 3-6 e 8-19 fatte e provate in locale; fasi 2 e 7 (account e messa online) da fare insieme
 
 ## Contesto
 
@@ -135,6 +135,7 @@ sequenceDiagram
 | Tablet | registra questo dispositivo su un tavolo, elenca e rimuove i tablet | `src/Pages/Admin/AdminTablets.js` |
 | Ristorante | nome, colore principale e logo; le foto dei piatti dal 03/11/2026 sono nella scheda Menu | `src/Pages/Admin/AdminBrand.js` |
 | Locale (dal 03/11/2026) | telefono, indirizzo della pizzeria, pagamenti accettati, orari della settimana (per ogni giorno aperto o chiuso, prima e ultima fascia) e date di chiusura | `src/Pages/Admin/AdminPlace.js`, `AdminHours.js`, `AdminClosures.js` |
+| Accessi (dal 28/12/2026) | crea, cambia la password e rimuove gli accessi di cuoco, cassa e rider | `src/Pages/Admin/AdminAccounts.js` |
 
 ```mermaid
 sequenceDiagram
@@ -526,6 +527,78 @@ sequenceDiagram
 
 Prove del 03/11/2026 con un database di prova. Servizi chiamati direttamente: telefono troppo corto accettato come fisso valido (stessa regola dei clienti), nessun metodo di pagamento, indirizzo senza coordinate, preavviso fuori limite; chiusura passata, al contrario, con una data inesistente; chiusura di oggi che toglie tutte le fasce e la toglie di nuovo; ordine senza pagamento, con troppe pizze (messaggio con il numero), con un metodo non attivo; fascia piena che si libera annullando l'ordine; annullamento doppio, cambio di stato su un annullato, annullamento di un completato rifiutati; incassi del giorno e giorno non valido. Nel browser su PC e telefono: scheda Locale con chiusura aggiunta e date al contrario bloccate dal browser; schede Cucina e Consegne; annullamento con conferma; Incassi; cliente senza rotellina e admin con; finestra Info; carrello che chiede il pagamento; "Oggi siamo chiusi: Inventario."; pagamento sulla card. Nessun errore in console; test automatico e compilazione puliti.
 
+## Note, stato per il cliente, password, accessi e aggiunte (28/12/2026)
+
+Cinque punti presi da "Sviluppi futuri".
+
+| Cosa mancava | Cosa c'è ora | Dove |
+|---|---|---|
+| Il cliente non poteva scrivere "senza cipolla" o "citofono rotto" | campo **note** facoltativo nel carrello, per tutti i tipi di ordine; sulla card dell'ordine è un riquadro ambra sopra i piatti | `server/index.js:235`, `src/Pages/Admin/AdminOrders.js:247` |
+| Dopo "Grazie" il cliente non sapeva a che punto era l'ordine | **riquadro in cima al menu**, sullo stesso dispositivo che ha ordinato: "Ordine n. 12, In preparazione"; si aggiorna da solo e sparisce quando l'ordine è completato | `src/Components/OrderStatus/OrderStatus.js`, `server/index.js:504-517` |
+| La password admin si cambiava solo dal terminale | pulsante **"Cambia password"** accanto a "Esci", solo per l'admin | `src/Pages/Admin/AdminPassword.js`, `server/index.js:622-666` |
+| Tutti entravano con lo stesso login e vedevano tutto | **accessi separati**: cuoco, cassa e rider vedono solo la loro parte degli Ordini; il blocco è sul server, non solo sulla pagina | `server/auth.js:107-129`, `server/index.js:707-716` |
+| Niente doppia mozzarella, impasto senza glutine, pizza baby | **aggiunte per categoria** con il prezzo in più o in meno; il cliente le spunta quando aggiunge il piatto | `src/Pages/Admin/AdminExtras.js`, `src/Components/ExtrasPicker/ExtrasPicker.js`, `server/index.js:1146-1158` |
+
+```mermaid
+sequenceDiagram
+  actor C as Cliente
+  participant P as App React
+  participant S as Server Express
+  participant D as Database Neon
+  actor K as Cuoco
+  C->>P: Margherita con doppia mozzarella, nota "ben cotta"
+  P->>S: POST /api/orders con aggiunte e nota
+  S->>D: le aggiunte sono di quella categoria? calcola il prezzo, salva
+  S-->>P: numero ordine e codice segreto
+  P-->>C: riquadro "Ordine n. 12, Ricevuto"
+  K->>S: entra con il suo accesso, vede solo la Cucina
+  K->>S: "Segna come in preparazione"
+  P->>S: ogni 30 secondi: stato dell'ordine 12, con il codice
+  S-->>P: in preparazione
+  P-->>C: riquadro "Ordine n. 12, In preparazione"
+```
+
+### Chi vede e fa cosa
+
+| Accesso | Ordini che vede | Cosa può fare |
+|---|---|---|
+| Admin | tutti | tutto, come prima |
+| Cuoco | tutti | porta un ordine fino a Pronto; segna Servito solo quelli al tavolo; annulla quelli non ancora passati a cassa o rider |
+| Cassa | ritiri pronti, ritirati e annullati | sui ritiri pronti: Ritirato o annulla |
+| Rider (un accesso per tutti) | consegne pronte, consegnate e annullate | sulle consegne pronte: sceglie il driver, Consegnato o annulla |
+
+### Regole delle nuove funzioni
+
+| Regola | Dettaglio |
+|---|---|
+| Note | una per ordine, fino a 200 caratteri; gli a capo restano; una nota vuota non viene salvata |
+| Cosa legge il cliente | Ricevuto, In preparazione, Pronto ("sta arrivando al tavolo", "puoi ritirarlo", "sta per partire"), Annullato con il telefono del locale e il pulsante "Chiudi" |
+| Chi può leggere lo stato | solo il dispositivo che ha ordinato, con un codice segreto; nel database c'è la sua impronta. La risposta contiene numero, tipo, stato e orario: niente nome, telefono, indirizzo o piatti. Un codice sbagliato e un ordine inesistente danno la stessa risposta |
+| Ordini ricordati | gli ultimi 5, per 24 ore; la lettura avviene ogni 30 secondi e solo con la pagina aperta davanti |
+| Cambio password | serve la password attuale; la nuova va da 8 a 200 caratteri; gli altri dispositivi dell'admin devono rientrare |
+| Accessi del personale | nome utente da 2 a 40 caratteri, unico; password da 8 a 200; cambiarla o rimuovere l'accesso scollega subito chi lo sta usando. Gli account admin non si toccano da qui |
+| Blocco dopo 5 password sbagliate | vale insieme per login e cambio password, per indirizzo di rete. Dal 28/12/2026 il conto riparte da zero solo quando entra l'admin: altrimenti un dipendente potrebbe provare la password admin all'infinito. ⚠️ Quindi 5 errori del personale in 15 minuti bloccano i nuovi ingressi, admin compreso, per 15 minuti; chi è già dentro continua a lavorare |
+| Aggiunte | nome da 2 a 40 caratteri, unico nella categoria; prezzo da -50 a 50 euro; massimo 20 per categoria e 10 per piatto; il prezzo di un piatto non scende mai sotto zero |
+| Aggiunte nel carrello | lo stesso piatto con aggiunte diverse sta su righe separate; senza aggiunte nella categoria il piatto entra subito, come prima |
+| Aggiunte e ordini passati | ogni ordine tiene una copia di nome e prezzo: rinominare o eliminare un'aggiunta non cambia ordini e incassi già fatti |
+| Aggiunte e allergeni | l'elenco delle intolleranze del piatto **non cambia** con le aggiunte: la finestra scrive "Per allergie o intolleranze chiedi conferma al personale" |
+
+- **Database esistente**: colonne e tabella nuove si aggiungono da sole all'avvio; gli account già creati restano admin.
+- **Aggiunte che si escludono** ("Baby" e "Maxi" insieme): oggi il cliente può spuntarle entrambe, non c'è una regola che lo impedisca.
+- **App e server vanno pubblicati insieme**: la card dell'ordine si aspetta le aggiunte dal server nuovo.
+- **Aggiunta eliminata mentre è nel carrello di un cliente**: l'ordine viene rifiutato con il nome del piatto da togliere e il menu si ricarica da solo, così il cliente sceglie di nuovo.
+- **Tablet condiviso**: svuotando il carrello la nota si cancella, così non parte con l'ordine del cliente successivo.
+- **Prezzo con la virgola**: il campo delle aggiunte la accetta con qualsiasi lingua del browser. ⚠️ Il campo prezzo del piatto, che c'era già, con un browser in inglese legge "4,50" come 450: non toccato.
+
+| Tocca | Sì/No | Dettaglio |
+|---|---|---|
+| API o contratti tra servizi | sì | servizi nuovi (vedi tabella API); `POST /api/orders` accetta `notes` ed `extraIds`, facoltativi, e restituisce `trackCode`; il login restituisce `role`; un accesso senza permesso riceve 403 |
+| Schema del database | sì | 2 colonne sugli ordini, 1 sulle righe dell'ordine, 1 sugli admin, 1 tabella nuova; tutto aggiunto da solo all'avvio |
+| Configurazioni di deploy e variabili d'ambiente | no | |
+| Test esistenti | no | l'unico test passa senza modifiche |
+
+Prove del 28/12/2026 con un database di prova: 705 controlli sui servizi (note, stato, password, accessi con 225 cambi di stato, aggiunte), avvio del server nuovo su un database creato con la versione precedente, percorso completo nel browser Chromium a misura di telefono, tablet e PC. Non provati: telefoni veri, Safari e Firefox, tablet registrato con le aggiunte, suono degli avvisi con i nuovi accessi.
+
 ## Componenti riusabili
 
 Regola dal 22/10/2026: se una schermata ha bisogno di un elemento che esiste già si usa lo stesso componente; se gli manca qualcosa gli si aggiunge un'opzione facoltativa, senza cambiare chi lo usa già.
@@ -538,8 +611,10 @@ Regola dal 22/10/2026: se una schermata ha bisogno di un elemento che esiste gi�
 | `ListRow` (`src/Components/ListRow/ListRow.js`) | riga di un elenco: titolo e nota a sinistra, pulsanti o campi a destra | `title`, `note`, contenuto a destra | schede Driver, Orari, Tablet, Ristorante, Menu |
 | `useAdminError` (`src/Pages/Admin/useAdminError.js`) | messaggio d'errore delle schede admin; con la sessione scaduta torna al login | | tutte le schede admin |
 | `AddressField` (`src/Components/AddressField/AddressField.js`), dal 24/10/2026 | campo indirizzo con i suggerimenti di Photon; l'indirizzo vale solo se scelto dall'elenco | `value`, `onChange`, `onSelect` (indirizzo scelto con le coordinate), `center` (indirizzi vicini per primi), `placeholder`, `error` | carrello (consegna), scheda Consegne (pizzeria) |
-| `Modal` (`src/Components/Modal/Modal.js`) | finestra sopra la pagina, si chiude toccando | `image` dal 24/10/2026: foto grande in alto; `ingredients` dal 03/11/2026: riga "Ingredienti", solo se scritti; `children` dal 03/11/2026: contenuto libero al posto di descrizione e allergeni | "Maggiori info" del piatto, finestra Info del locale |
+| `Modal` (`src/Components/Modal/Modal.js`) | finestra sopra la pagina, si chiude toccando | `image` dal 24/10/2026: foto grande in alto; `ingredients` dal 03/11/2026: riga "Ingredienti", solo se scritti; `children` dal 03/11/2026: contenuto libero al posto di descrizione e allergeni; `closeOnInsideTap` dal 28/12/2026: con `false` si chiude solo toccando fuori | "Maggiori info" del piatto, finestra Info del locale, aggiunte |
 | `PlaceInfo` (`src/Components/PlaceInfo/PlaceInfo.js`), dal 03/11/2026 | finestra Info del locale, costruita con `Modal` | `name`, `info` (da `GET /api/info`), `onClose` | menu del cliente |
+| `ExtrasPicker` (`src/Components/ExtrasPicker/ExtrasPicker.js`), dal 28/12/2026 | finestra con le aggiunte da spuntare e il prezzo che si aggiorna, costruita con `Modal` | `dish`, `onAdd`, `onClose` | menu del cliente |
+| `OrderStatus` (`src/Components/OrderStatus/OrderStatus.js`), dal 28/12/2026 | riquadro con lo stato degli ordini inviati dal dispositivo, costruito con `ListRow` | `lastOrder` (ordine appena inviato), `phone` | menu del cliente |
 | `PickImageButton` (`src/Pages/Admin/PickImageButton.js`), dal 03/11/2026 | pulsante che apre la scelta di una foto dal dispositivo | `label`, `variant`, `disabled`, `onPick` (foto scelta) | logo (Ristorante), foto del piatto (Menu) |
 
 - Restano con uno stile proprio perché non sono pulsanti normali: la barra "Vedi ordine" su smartphone, i pulsanti +/- delle quantità, le fasce orarie del carrello, "Aggiungi" della card (fa parte della card cliccabile) e il campo di ricerca (ha l'icona e un suo stile).
@@ -552,6 +627,7 @@ Regola dal 22/10/2026: se una schermata ha bisogno di un elemento che esiste gi�
 ```mermaid
 erDiagram
   categories ||--o{ dishes : "contiene"
+  categories ||--o{ extras : "ha"
   orders ||--|{ order_items : "è composto da"
   dishes ||--o{ order_items : "compare in"
   tablets ||--o{ orders : "invia"
@@ -604,6 +680,12 @@ erDiagram
     text name "Pizze, Piatti Caldi..."
     int position "ordine delle schede"
   }
+  extras {
+    int id PK
+    int category_id FK
+    text name "unico nella categoria"
+    numeric price "euro, negativo se costa meno"
+  }
   dishes {
     int id PK
     int category_id FK
@@ -633,6 +715,8 @@ erDiagram
     int driver_id FK "solo consegna, scelto dall'admin"
     text status "nuovo, in_preparazione, pronto, completato, annullato"
     text payment_method "contanti o carta, solo ritiro e consegna"
+    text notes "note del cliente, facoltative"
+    text track_hash "impronta del codice per seguire lo stato"
     float customer_lat "solo consegna, dal suggerimento"
     float customer_lon "solo consegna"
     numeric delivery_km "distanza in linea d'aria"
@@ -645,12 +729,14 @@ erDiagram
     int order_id FK
     int dish_id FK
     int quantity
-    numeric unit_price "prezzo al momento dell'ordine"
+    numeric unit_price "prezzo al momento dell'ordine, aggiunte comprese"
+    jsonb extras "copia di nome e prezzo delle aggiunte"
   }
   admins {
     int id PK
     text username
     text password_hash "scrypt, mai in chiaro"
+    text role "admin, cuoco, cassa, rider"
   }
   admin_sessions {
     text token_hash PK
@@ -672,17 +758,20 @@ erDiagram
 | `GET /api/menu` | categorie con almeno un piatto visibile, ognuna con i suoi piatti visibili | tutti |
 | `GET /api/slots?type=ritiro&dishes=2` | fasce orarie ancora libere per quel tipo e quel numero di pizze; se oggi è un giorno di chiusura, il motivo | tutti |
 | `POST /api/orders` | salva un ordine e restituisce numero, costo di consegna e totale | tutti |
+| `GET /api/orders/:id/status` | numero, tipo, stato e orario di un ordine | chi ha inviato l'ordine, con il codice ricevuto (`X-Order-Code`) |
 | `GET /api/delivery` | se le consegne sono attive, zona, ordine minimo e fasce di costo | tutti |
 | `GET /api/delivery/quote?lat=...&lon=...` | distanza, se è nella zona e costo per un indirizzo | tutti |
 | `GET /api/settings` | nome, colore e logo del locale | tutti |
 | `GET /api/info` | telefono, indirizzo, orari, prossime 5 chiusure e pagamenti accettati | tutti |
 | `GET /api/images/:key` | logo o foto di un piatto | tutti |
-| `POST /api/admin/login` e `/logout` | entrata e uscita admin | admin |
-| `GET /api/admin/orders` | 100 ordini, prima quelli da completare, con tavolo o cliente, tipo, ora, stato, driver, piatti, totale | admin |
-| `PUT /api/admin/orders/:id/status` | cambia lo stato di un ordine o lo annulla | admin |
-| `PUT /api/admin/orders/:id/driver` | assegna o toglie il driver di una consegna | admin |
+| `POST /api/admin/login` e `/logout` | entrata e uscita | admin e personale |
+| `PUT /api/admin/password` | cambia la password dell'admin collegato | admin |
+| `GET` / `POST /api/admin/accounts`, `PUT /api/admin/accounts/:id/password`, `DELETE /api/admin/accounts/:id` | elenca, crea, cambia la password e rimuove gli accessi del personale | admin |
+| `GET /api/admin/orders` | 100 ordini, prima quelli da completare, con tavolo o cliente, tipo, ora, stato, driver, piatti, totale | admin e personale, ognuno i suoi |
+| `PUT /api/admin/orders/:id/status` | cambia lo stato di un ordine o lo annulla | admin e personale, ognuno i suoi |
+| `PUT /api/admin/orders/:id/driver` | assegna o toglie il driver di una consegna | admin e rider |
 | `GET` / `PUT /api/admin/opening-hours` | legge e salva gli orari dei 7 giorni | admin |
-| `GET` / `POST` / `PATCH` / `DELETE /api/admin/drivers` | elenca, aggiunge, mette in servizio o toglie, rimuove driver | admin |
+| `GET` / `POST` / `PATCH` / `DELETE /api/admin/drivers` | elenca, aggiunge, mette in servizio o toglie, rimuove driver | admin; il personale solo l'elenco |
 | `GET` / `POST` / `DELETE /api/admin/tablets` | elenca, registra e rimuove tablet | admin |
 | `GET` / `PUT /api/admin/delivery` | legge zona e pizzeria e salva raggio, minimo e fasce di costo (l'indirizzo dal 03/11/2026 con `/api/admin/place`) | admin |
 | `GET` / `PUT /api/admin/kitchen` | legge e salva pizze all'ora, pizze per ordine, ordini per telefono, preavviso | admin |
@@ -694,6 +783,7 @@ erDiagram
 | `GET /api/admin/menu` | tutte le categorie, anche vuote, con il numero di piatti; tutti i piatti, anche nascosti; elenco dei 14 allergeni | admin |
 | `POST /api/admin/categories`, `PUT` / `DELETE /api/admin/categories/:id` | aggiunge, rinomina, elimina (solo vuota) una categoria | admin |
 | `PUT /api/admin/categories/order` | salva il nuovo ordine di tutte le categorie | admin |
+| `POST /api/admin/categories/:id/extras`, `PUT` / `DELETE /api/admin/extras/:id` | aggiunge, modifica, elimina un'aggiunta di una categoria | admin |
 | `POST /api/admin/dishes`, `PUT` / `PATCH` / `DELETE /api/admin/dishes/:id` | aggiunge, modifica, mostra o nasconde, elimina (solo mai ordinato) un piatto | admin |
 
 Rispetto al piano iniziale `GET /api/categories` e `GET /api/dishes` sono diventati un solo `GET /api/menu`: una sola chiamata, utile quando il server si sta svegliando.
@@ -720,6 +810,7 @@ Rispetto al piano iniziale `GET /api/categories` e `GET /api/dishes` sono divent
 | 16. Cucina, Cassa e Rider | ordini divisi per chi ci lavora, suono per sotto-scheda | fatta il 24/10/2026 |
 | 17. Gestione del menu | scheda Menu: categorie e piatti, allergeni, ingredienti, foto, piatti nascosti | fatta il 03/11/2026, vedi "Gestione del menu" |
 | 18. Locale, pagamenti, chiusure, annullamento, incassi | schede Locale e Incassi, finestra Info, scelta del pagamento, annullamento, chiusure e preavviso, rotellina admin, icone, README | fatta il 03/11/2026, vedi "Locale, pagamenti, chiusure, annullamento e incassi" |
+| 19. Note, stato, password, accessi, aggiunte | note sull'ordine, stato per il cliente, cambio password, accessi di cuoco, cassa e rider, aggiunte per categoria | fatta il 28/12/2026, vedi "Note, stato per il cliente, password, accessi e aggiunte" |
 
 Prove fatte il 22/10/2026 su PC (1440x900), smartphone (390x844), tablet verticale (820x1180) e orizzontale (1180x820): ordine al tavolo scritto a mano, consegna, errore senza tavolo, login sbagliato e giusto, registrazione tablet, ordine con tavolo automatico, ordine visto dall'admin. Le API sono state provate anche con dati sbagliati (tavolo mancante, telefono non valido, piatto inesistente, codice tablet falso, CORS da un sito non autorizzato).
 
@@ -820,16 +911,11 @@ Cose da fare prossimamente, nell'ordine suggerito. Al 03/11/2026 sono fatti i pu
 
 ### Sviluppi futuri (analisi del 03/11/2026)
 
-Dall'analisi di tutto il sito fatta il 03/11/2026: l'utente ha scelto di fare subito Locale, annullamento, pagamenti, chiusure, incassi, rotellina admin, icone e README, e di tenere qui il resto per quando servirà. Verificati nel codice il 03/11/2026.
+Dall'analisi di tutto il sito fatta il 03/11/2026: l'utente ha scelto di fare subito Locale, annullamento, pagamenti, chiusure, incassi, rotellina admin, icone e README, e di tenere qui il resto per quando servirà. Verificati nel codice il 03/11/2026. Note, stato per il cliente, cambio password, accessi separati e aggiunte sono stati fatti il 28/12/2026 e tolti da questa tabella.
 
 | Cosa manca | Perché serve | Note per quando si comincia |
 |---|---|---|
 | **Messa online** (punto 1) | oggi il sito funziona solo sul PC | account Neon e Render da creare (utente); poi attivare GitHub Pages, così smette anche l'errore della pubblicazione automatica |
-| **Note sull'ordine** | il cliente non può scrivere "senza cipolla" o "citofono rotto" | campo facoltativo nel carrello, salvato sull'ordine e mostrato sulla card; serve un limite di lunghezza |
-| **Account separati per cuoco, cassa e rider** | oggi tutti entrano con lo stesso login admin e vedono tutto, anche Incassi e Menu | ogni account vede solo le sue schede; si collega all'**accesso dei driver dal loro telefono** |
-| **Stato dell'ordine per il cliente** | dopo la schermata "Grazie" il cliente non sa a che punto è | pagina con numero e stato che si aggiorna da sola; va protetta, per non far vedere gli ordini degli altri |
-| **Cambio password admin dall'app** | oggi si cambia solo dal terminale con `npm run create-admin` | campo "password attuale" + "nuova password" |
-| **Aggiunte e varianti** | doppia mozzarella, impasto senza glutine, pizza baby | prezzo in più per variante; tocca menu, carrello, ordine e incassi |
 | **Ordini per i giorni successivi** | oggi si prenota solo per lo stesso giorno (decisione 10) | scelta del giorno nel carrello; tocca fasce, chiusure e incassi |
 | **Privacy** | il sito raccoglie nome, telefono e indirizzo senza informativa e li conserva per sempre | per una demo va bene; con clienti veri servono informativa e un tempo di conservazione. ⚠️ Da verificare con chi se ne intende |
 | **Mappa Google** e **ordini vicini allo stesso driver** | indicati dall'utente il 24/10/2026, vedi sotto | |
@@ -940,6 +1026,14 @@ Note sulle idee:
 | 57 | Incassi | scheda per giorno: incassato, da incassare, annullati, per tipo e per pagamento, con gli ordini del giorno; senza ricerca | utente, tra le opzioni proposte, 03/11/2026 |
 | 58 | Rotellina admin | visibile solo dove l'admin ha fatto il login; si entra con `/#/Admin` | utente, tra le opzioni proposte, 03/11/2026 |
 | 59 | Dettagli | pagamenti accettati nella scheda Locale; preavviso da 0 a 240 minuti nella scheda Cucina; motivo fino a 60 caratteri; ordine delle schede Ordini, Menu, Incassi, Consegne, Driver, Cucina, Tablet, Ristorante, Locale; README in inglese come quello del portfolio | scelta mia, 03/11/2026 |
+| 60 | Stato dell'ordine per il cliente | riquadro in cima al menu, sullo stesso dispositivo che ha ordinato (scartata la pagina con un link) | utente, tra le opzioni proposte, 28/12/2026 |
+| 61 | Cosa vedono cuoco, cassa e rider | solo la loro parte degli Ordini (scartati: Incassi anche alla cassa, tutti gli ordini a tutti) | utente, tra le opzioni proposte, 28/12/2026 |
+| 62 | Accesso del rider | uno solo per tutti, vede tutte le consegne pronte (scartato un accesso per ogni driver) | utente, tra le opzioni proposte, 28/12/2026 |
+| 63 | Aggiunte dei piatti | un elenco per categoria, con il prezzo in più o in meno (scartato l'elenco per ogni piatto) | utente, tra le opzioni proposte, 28/12/2026 |
+| 64 | Note sull'ordine | una per ordine, 200 caratteri, per tutti i tipi di ordine | scelta mia, 28/12/2026 |
+| 65 | Cambio password | solo per l'admin; le password del personale le cambia l'admin dalla scheda Accessi | scelta mia, 28/12/2026 |
+| 66 | Conto delle password sbagliate | lo azzera solo l'ingresso dell'admin | scelta mia, 28/12/2026 |
+| 67 | Limiti di aggiunte e accessi | quelli della tabella "Regole delle nuove funzioni" | scelta mia, 28/12/2026 |
 
 ## Fonti (verificate il 22/10/2026 e il 24/10/2026)
 
