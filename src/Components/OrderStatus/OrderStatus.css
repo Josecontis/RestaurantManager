@@ -1,0 +1,31 @@
+.order-status {
+    margin: 15px 0 10px;
+    padding: 0 16px;
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    background-color: #1f1d2c;
+    list-style: none;
+}
+
+.order-status .list-row {
+    padding: 12px 0;
+}
+
+.order-status .list-row:last-child {
+    border-bottom: none;
+}
+
+.order-status-state {
+    color: var(--accent);
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.order-status-phone {
+    color: inherit;
+}
+
+.order-status-close {
+    padding: 8px 14px;
+    font-size: 14px;
+}

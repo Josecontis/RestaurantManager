@@ -77,6 +77,32 @@ export const getSavedBrand = () => readStorage(BRAND_KEY);
 
 export const rememberBrand = (brand) => writeStorage(BRAND_KEY, brand);
 
+// Orders sent from this device, the latest first: [{ id, trackCode, sentAt }].
+// The code lets the customer read their state without an account.
+const SENT_ORDERS_KEY = "restaurantManager.sentOrders";
+const MAX_SENT_ORDERS = 5;
+const SENT_ORDER_HOURS = 24;
+
+export const getSentOrders = () =>
+  (readStorage(SENT_ORDERS_KEY) || []).filter(
+    (order) => Date.now() - order.sentAt < SENT_ORDER_HOURS * 60 * 60 * 1000
+  );
+
+const rememberSentOrder = ({ id, trackCode }) =>
+  writeStorage(
+    SENT_ORDERS_KEY,
+    [{ id, trackCode, sentAt: Date.now() }, ...getSentOrders()].slice(
+      0,
+      MAX_SENT_ORDERS
+    )
+  );
+
+export const forgetSentOrder = (id) =>
+  writeStorage(
+    SENT_ORDERS_KEY,
+    getSentOrders().filter((order) => order.id !== id)
+  );
+
 // { token, username } of the admin logged in on this device
 export const getAdmin = () => readStorage(ADMIN_KEY);
 
@@ -227,7 +253,7 @@ export const isValidPhone = (value) =>
 export const sendOrder = async (order) => {
   const tablet = getTablet();
   try {
-    return await request("/api/orders", {
+    const result = await request("/api/orders", {
       method: "POST",
       body: order,
       headers:
@@ -235,6 +261,8 @@ export const sendOrder = async (order) => {
           ? { "X-Tablet-Code": tablet.code }
           : {},
     });
+    rememberSentOrder(result);
+    return result;
   } catch (error) {
     // The admin removed this tablet: from now on the table number is asked
     if (error.status === 401) {
@@ -243,6 +271,12 @@ export const sendOrder = async (order) => {
     throw error;
   }
 };
+
+// { id, orderType, status, scheduledAt } of an order of getSentOrders
+export const getOrderStatus = ({ id, trackCode }) =>
+  request(`/api/orders/${id}/status`, {
+    headers: { "X-Order-Code": trackCode },
+  });
 
 export const adminLogin = async (username, password) => {
   const admin = await request("/api/admin/login", {

@@ -154,6 +154,10 @@ ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
 ALTER TABLE orders ADD CONSTRAINT orders_status_check
   CHECK (status IN ('nuovo', 'in_preparazione', 'pronto', 'completato', 'annullato'));
 
+-- Hash of the secret code that lets the customer follow the order without an
+-- account; empty for the orders saved before this column
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS track_hash TEXT;
+
 -- Holidays and closing days: no pickup or delivery slot from first_day to last_day
 CREATE TABLE IF NOT EXISTS closures (
   id SERIAL PRIMARY KEY,

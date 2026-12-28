@@ -346,6 +346,8 @@ app.post("/api/orders", async (req, res) => {
     }
   }
   const deliveryCents = Math.round(delivery.fee * 100);
+  // Only this customer receives the code; the database keeps its hash
+  const trackCode = newSecret();
 
   const id = await transaction(async (client) => {
     if (order.scheduledAt) {
@@ -385,8 +387,9 @@ app.post("/api/orders", async (req, res) => {
     const { rows } = await client.query(
       `INSERT INTO orders (order_type, tablet_id, table_number, customer_name,
          customer_phone, customer_address, scheduled_at, total, customer_lat,
-         customer_lon, delivery_km, delivery_fee, payment_method, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         customer_lon, delivery_km, delivery_fee, payment_method, notes,
+         track_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING id`,
       [
         order.orderType,
@@ -403,6 +406,7 @@ app.post("/api/orders", async (req, res) => {
         deliveryCents / 100,
         order.paymentMethod,
         order.notes,
+        hashSecret(trackCode),
       ]
     );
     for (const item of order.items) {
@@ -417,12 +421,30 @@ app.post("/api/orders", async (req, res) => {
 
   res.status(201).json({
     id,
+    trackCode,
     orderType: order.orderType,
     tableNumber: order.tableNumber,
     scheduledAt: order.scheduledAt,
     deliveryFee: deliveryCents / 100,
     total: (totalCents + deliveryCents) / 100,
   });
+});
+
+// State of an order for the customer who sent it, with the code received then.
+// Every wrong request gets the same answer, so nobody can learn which orders exist.
+app.get("/api/orders/:id/status", async (req, res) => {
+  const { rows } = await query(
+    `SELECT id, order_type AS "orderType", status, scheduled_at AS "scheduledAt"
+     FROM orders WHERE id = $1 AND track_hash = $2`,
+    [
+      integer(Number(req.params.id), 1, MAX_ID),
+      hashSecret(req.get("X-Order-Code") || ""),
+    ]
+  );
+  if (rows.length === 0) {
+    throw new RequestError("Ordine non trovato", 404);
+  }
+  res.json(rows[0]);
 });
 
 // What the customer needs to know before choosing the delivery address

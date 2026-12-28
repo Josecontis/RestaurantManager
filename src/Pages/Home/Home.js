@@ -9,6 +9,7 @@ import {
 import { useBrand } from "../../brand";
 import { Button } from "../../Components/Button/Button";
 import { Orders } from "../../Components/Orders/Orders";
+import { OrderStatus } from "../../Components/OrderStatus/OrderStatus";
 import { PlaceInfo } from "../../Components/PlaceInfo/PlaceInfo";
 import { SearchField } from "../../Components/SearchField/SearchField";
 import { Tab, orderTypes } from "../../Components/Tab/Tab";
@@ -106,6 +107,8 @@ export const Home = () => {
       });
       setLastOrder({ ...details, ...result, foods: orders, orderType });
       setOrders([]);
+      // The state of the order is at the top of the menu
+      window.scrollTo(0, 0);
     } catch (error) {
       setOrderError(error.message);
     } finally {
@@ -175,6 +178,7 @@ export const Home = () => {
           </Button>
         )}
       </div>
+      <OrderStatus lastOrder={lastOrder} phone={info?.phone} />
       <div className="home-search-container">
         <SearchField value={search} onChange={setSearch} />
       </div>
