@@ -235,6 +235,9 @@ const OrderCard = ({ order, drivers, canChooseDriver, isBusy, onDriver, onStatus
           {driver ? `Driver: ${driver.name}` : "Nessun driver assegnato"}
         </div>
       )}
+      {order.notes && (
+        <div className="admin-card-notes">Note: {order.notes}</div>
+      )}
       <ul className="admin-card-items">
         {order.items.map((item, index) => (
           <li key={index}>

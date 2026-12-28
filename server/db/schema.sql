@@ -145,6 +145,9 @@ ALTER TABLE settings ADD COLUMN IF NOT EXISTS min_notice_minutes INTEGER NOT NUL
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT
   CHECK (payment_method IN ('contanti', 'carta'));
 
+-- What the customer asks for the whole order ("senza cipolla"); empty when not written
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS notes TEXT;
+
 -- A cancelled order stays in the lists but frees its place and is not counted
 -- in the takings: the status check is replaced to accept it
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;

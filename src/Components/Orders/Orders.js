@@ -45,6 +45,8 @@ export const Orders = ({
   const [houseNumber, setHouseNumber] = useState("");
   const [quote, setQuote] = useState(null);
   const [isAddressChecked, setIsAddressChecked] = useState(false);
+  // Optional, one for the whole order
+  const [notes, setNotes] = useState("");
   // Pickup and delivery: how the customer pays, among the methods the restaurant accepts.
   // With a single method there is nothing to choose.
   const [paymentMethod, setPaymentMethod] = useState(null);
@@ -94,6 +96,8 @@ export const Orders = ({
   useEffect(() => {
     if (!isActive) {
       setIsOpen(false);
+      // On a shared tablet the next customer must not send this note
+      setNotes("");
     }
   }, [isActive]);
 
@@ -112,6 +116,7 @@ export const Orders = ({
       setIsAddressChecked(false);
       setPaymentMethod(null);
       setIsPaymentChecked(false);
+      setNotes("");
     }
   }, [lastOrder]);
 
@@ -179,14 +184,19 @@ export const Orders = ({
       setIsPaymentChecked(true);
       return;
     }
+    // A blank note is not sent
+    const note = notes.trim() ? { notes: notes.trim() } : {};
     if (typeCode === "sul_posto") {
-      onConfirm(tablet ? {} : { tableNumber: parseInt(tableNumber, 10) });
+      onConfirm(
+        tablet ? note : { tableNumber: parseInt(tableNumber, 10), ...note }
+      );
     } else if (typeCode === "ritiro") {
       onConfirm({
         customerName,
         customerPhone,
         scheduledAt: selectedSlot,
         paymentMethod: chosenPayment,
+        ...note,
       });
     } else {
       onConfirm({
@@ -197,6 +207,7 @@ export const Orders = ({
         customerLon: place.lon,
         scheduledAt: selectedSlot,
         paymentMethod: chosenPayment,
+        ...note,
       });
     }
   };
@@ -345,6 +356,18 @@ export const Orders = ({
                   onChange={(event) => setHouseNumber(event.target.value)}
                 />
               )}
+              <TextField
+                multiline
+                rows={2}
+                maxLength={200}
+                placeholder={
+                  isDelivery
+                    ? "Note facoltative, per esempio senza cipolla o citofono rotto"
+                    : "Note facoltative, per esempio senza cipolla"
+                }
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
             </div>
             {needsSlot && (
               <div className="orders-slots">

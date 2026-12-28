@@ -199,10 +199,17 @@ const readOrder = async (req) => {
     customerLon: null,
     scheduledAt: null,
     paymentMethod: null,
+    notes: null,
   };
   if (!order.orderType) {
     throw new RequestError("Tipo di ordine non valido");
   }
+  // Optional for every order type: a blank note is saved as no note
+  const notes = text(body.notes ?? "", 0, 200);
+  if (notes === null) {
+    throw new RequestError("Le note possono avere al massimo 200 caratteri");
+  }
+  order.notes = notes || null;
   if (
     !Array.isArray(body.items) ||
     body.items.length === 0 ||
@@ -378,8 +385,8 @@ app.post("/api/orders", async (req, res) => {
     const { rows } = await client.query(
       `INSERT INTO orders (order_type, tablet_id, table_number, customer_name,
          customer_phone, customer_address, scheduled_at, total, customer_lat,
-         customer_lon, delivery_km, delivery_fee, payment_method)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         customer_lon, delivery_km, delivery_fee, payment_method, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING id`,
       [
         order.orderType,
@@ -395,6 +402,7 @@ app.post("/api/orders", async (req, res) => {
         delivery.km,
         deliveryCents / 100,
         order.paymentMethod,
+        order.notes,
       ]
     );
     for (const item of order.items) {
@@ -526,6 +534,7 @@ const ORDER_FIELDS = `orders.id,
        orders.delivery_fee::float8 AS "deliveryFee",
        orders.total::float8 AS total,
        orders.payment_method AS "paymentMethod",
+       orders.notes,
        orders.created_at AS "createdAt",
        json_agg(json_build_object(
          'name', dishes.name,
