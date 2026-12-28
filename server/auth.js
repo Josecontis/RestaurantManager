@@ -99,13 +99,18 @@ const bearerToken = (req) => {
   return header.startsWith("Bearer ") ? header.slice(7) : null;
 };
 
-export const requireAdmin = async (req, res, next) => {
+// Every role except the admin
+export const STAFF_ROLES = ["cuoco", "cassa", "rider"];
+
+// Lets in the given staff roles, and always the admin. A wrong role gets 403, not 401:
+// at a 401 the app goes back to the login.
+export const requireStaff = (...roles) => async (req, res, next) => {
   const token = bearerToken(req);
   if (!token) {
     return res.status(401).json({ error: "Accesso admin richiesto" });
   }
   const { rows } = await query(
-    `SELECT admins.id, admins.username
+    `SELECT admins.id, admins.username, admins.role
      FROM admin_sessions JOIN admins ON admins.id = admin_sessions.admin_id
      WHERE admin_sessions.token_hash = $1 AND admin_sessions.expires_at > now()`,
     [sha256(token)]
@@ -113,10 +118,17 @@ export const requireAdmin = async (req, res, next) => {
   if (rows.length === 0) {
     return res.status(401).json({ error: "Sessione scaduta, accedi di nuovo" });
   }
+  if (rows[0].role !== "admin" && !roles.includes(rows[0].role)) {
+    return res
+      .status(403)
+      .json({ error: "Il tuo accesso non permette questa operazione" });
+  }
   req.admin = rows[0];
   req.adminToken = token;
   next();
 };
+
+export const requireAdmin = requireStaff();
 
 export const findTablet = async (code) => {
   const { rows } = await query(

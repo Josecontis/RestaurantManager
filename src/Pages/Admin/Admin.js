@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
-import { adminLogout, getAdmin } from "../../api";
+import { adminLogout, getAdmin, staffRoleLabels } from "../../api";
 import { Button } from "../../Components/Button/Button";
+import { AdminAccounts } from "./AdminAccounts";
 import { AdminBrand } from "./AdminBrand";
 import { AdminDeliveries } from "./AdminDeliveries";
 import { AdminDrivers } from "./AdminDrivers";
@@ -24,13 +25,17 @@ const sections = [
   { label: "Tablet", component: AdminTablets },
   { label: "Ristorante", component: AdminBrand },
   { label: "Locale", component: AdminPlace },
+  { label: "Accessi", component: AdminAccounts },
 ];
 
 export const Admin = () => {
   const [admin, setAdmin] = useState(getAdmin());
   const [selectedSection, setSelectedSection] = useState(0);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const Section = sections[selectedSection].component;
+  // A login saved before the roles existed has no role: it is an admin's
+  const role = admin?.role || "admin";
+  const isAdmin = role === "admin";
+  const Section = isAdmin ? sections[selectedSection].component : AdminOrders;
   const handleUnauthorized = useCallback(() => {
     setIsChangingPassword(false);
     setAdmin(null);
@@ -57,38 +62,45 @@ export const Admin = () => {
       <div className="admin-header">
         <div>
           <div className="admin-title">Area admin</div>
-          <div className="admin-subtitle">Accesso come {admin.username}</div>
+          <div className="admin-subtitle">
+            Accesso come {admin.username}
+            {!isAdmin && `, ${staffRoleLabels[role].toLowerCase()}`}
+          </div>
         </div>
         <div className="admin-header-actions">
-          <Button
-            variant="secondary"
-            onClick={() => setIsChangingPassword(true)}
-          >
-            Cambia password
-          </Button>
+          {isAdmin && (
+            <Button
+              variant="secondary"
+              onClick={() => setIsChangingPassword(true)}
+            >
+              Cambia password
+            </Button>
+          )}
           <Button variant="secondary" onClick={logout}>
             Esci
           </Button>
         </div>
       </div>
-      {isChangingPassword && (
+      {isAdmin && isChangingPassword && (
         <AdminPassword
           onClose={() => setIsChangingPassword(false)}
           onUnauthorized={handleUnauthorized}
         />
       )}
-      <ul className="tab-container admin-tabs">
-        {sections.map((item, index) => (
-          <li
-            key={index}
-            className={"tab-item " + (selectedSection === index && "active")}
-            onClick={() => setSelectedSection(index)}
-          >
-            {item.label}
-          </li>
-        ))}
-      </ul>
-      <Section onUnauthorized={handleUnauthorized} />
+      {isAdmin && (
+        <ul className="tab-container admin-tabs">
+          {sections.map((item, index) => (
+            <li
+              key={index}
+              className={"tab-item " + (selectedSection === index && "active")}
+              onClick={() => setSelectedSection(index)}
+            >
+              {item.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Section role={role} onUnauthorized={handleUnauthorized} />
     </div>
   );
 };

@@ -92,6 +92,11 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
   expires_at TIMESTAMPTZ NOT NULL
 );
 
+-- What an account can do: the admin everything, the others only their own orders.
+-- The accounts created before this column stay admin
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'admin'
+  CHECK (role IN ('admin', 'cuoco', 'cassa', 'rider'));
+
 -- Restaurant settings changed from the admin area, always one row
 CREATE TABLE IF NOT EXISTS settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),

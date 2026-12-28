@@ -103,7 +103,7 @@ export const forgetSentOrder = (id) =>
     getSentOrders().filter((order) => order.id !== id)
   );
 
-// { token, username } of the admin logged in on this device
+// { token, username, role } of who is logged in on this device: the admin or the staff
 export const getAdmin = () => readStorage(ADMIN_KEY);
 
 class ApiError extends Error {
@@ -413,6 +413,31 @@ export const setDriverActive = (id, isActive) =>
 
 export const removeDriver = (id) =>
   adminRequest(`/api/admin/drivers/${id}`, { method: "DELETE" });
+
+// What cook, cash desk and riders see of the orders, by role; the admin sees everything
+export const staffRoleLabels = {
+  cuoco: "Cucina",
+  cassa: "Cassa",
+  rider: "Rider",
+};
+
+// Accounts of the staff: [{ id, username, role }], without the admin ones
+export const getAccounts = () => adminRequest("/api/admin/accounts");
+
+export const addAccount = (username, password, role) =>
+  adminRequest("/api/admin/accounts", {
+    method: "POST",
+    body: { username, password, role },
+  });
+
+export const setAccountPassword = (id, password) =>
+  adminRequest(`/api/admin/accounts/${id}/password`, {
+    method: "PUT",
+    body: { password },
+  });
+
+export const removeAccount = (id) =>
+  adminRequest(`/api/admin/accounts/${id}`, { method: "DELETE" });
 
 export const getTablets = () => adminRequest("/api/admin/tablets");
 

@@ -34,7 +34,7 @@
     margin-top: 25px;
 }
 
-/* Nine sections: when they do not fit, the bar scrolls sideways */
+/* Ten sections: when they do not fit, the bar scrolls sideways */
 .admin-tabs {
     overflow-x: auto;
     overflow-y: hidden;

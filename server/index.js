@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import {
+  STAFF_ROLES,
   clearLoginFailures,
   createSession,
   deleteOtherSessions,
@@ -12,6 +13,7 @@ import {
   newSecret,
   recordLoginFailure,
   requireAdmin,
+  requireStaff,
   verifyPassword,
 } from "./auth.js";
 import { query, setupDatabase, transaction } from "./db.js";
@@ -521,7 +523,7 @@ app.post("/api/admin/login", async (req, res) => {
     typeof req.body?.password === "string" ? req.body.password : "";
   const { rows } = username
     ? await query(
-        "SELECT id, username, password_hash FROM admins WHERE username = $1",
+        "SELECT id, username, password_hash, role FROM admins WHERE username = $1",
         [username]
       )
     : { rows: [] };
@@ -532,12 +534,16 @@ app.post("/api/admin/login", async (req, res) => {
     recordLoginFailure(req.ip);
     throw new RequestError("Nome utente o password errati", 401);
   }
-  clearLoginFailures(req.ip);
+  // Only the admin: with a staff account the count would restart at every login,
+  // and the admin password could be tried without end
+  if (rows[0].role === "admin") {
+    clearLoginFailures(req.ip);
+  }
   const token = await createSession(rows[0].id);
-  res.json({ token, username: rows[0].username });
+  res.json({ token, username: rows[0].username, role: rows[0].role });
 });
 
-app.post("/api/admin/logout", requireAdmin, async (req, res) => {
+app.post("/api/admin/logout", requireStaff(...STAFF_ROLES), async (req, res) => {
   await deleteSession(req.adminToken);
   res.status(204).end();
 });
@@ -621,12 +627,35 @@ const ORDER_FIELDS = `orders.id,
      JOIN order_items ON order_items.order_id = orders.id
      JOIN dishes ON dishes.id = order_items.dish_id`;
 
+// Cash desk and riders work on one type of order, once the cook marked it as ready
+const readyOrders = (orderType) => ({
+  sees: `orders.order_type = '${orderType}'
+    AND orders.status IN ('pronto', 'completato', 'annullato')`,
+  changes: `orders.order_type = '${orderType}' AND orders.status = 'pronto'
+    AND $1 IN ('completato', 'annullato')`,
+});
+
+// SQL conditions: the orders a role sees and the ones it can move to the status $1.
+// They follow VIEWS in AdminOrders.js: a ready pickup or delivery leaves the kitchen.
+// The cook receives every order, because all of them go through the kitchen.
+const ROLE_ORDERS = {
+  admin: { sees: "true", changes: "true" },
+  cuoco: {
+    sees: "true",
+    changes: `orders.status <> 'completato' AND (orders.order_type = 'sul_posto'
+      OR (orders.status <> 'pronto' AND $1 <> 'completato'))`,
+  },
+  cassa: readyOrders("ritiro"),
+  rider: readyOrders("consegna"),
+};
+
 // Orders still to complete first, the most urgent on top (pickup or delivery time,
 // arrival time for orders at the table); completed and cancelled orders below,
 // the latest first
-app.get("/api/admin/orders", requireAdmin, async (req, res) => {
+app.get("/api/admin/orders", requireStaff(...STAFF_ROLES), async (req, res) => {
   const { rows } = await query(
     `SELECT ${ORDER_FIELDS}
+     WHERE ${ROLE_ORDERS[req.admin.role].sees}
      GROUP BY orders.id
      ORDER BY orders.status IN ('completato', 'annullato'),
        CASE WHEN orders.status NOT IN ('completato', 'annullato')
@@ -639,21 +668,44 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
 });
 
 // A cancelled order cannot change any more; a completed one cannot be cancelled
-app.put("/api/admin/orders/:id/status", requireAdmin, async (req, res) => {
+app.put("/api/admin/orders/:id/status", requireStaff(...STAFF_ROLES), async (req, res) => {
   const id = integer(Number(req.params.id), 1, 2147483647);
   if (!id || !ORDER_STATUSES.includes(req.body?.status)) {
     throw new RequestError("Richiesta non valida");
   }
+  const { sees, changes } = ROLE_ORDERS[req.admin.role];
   const { rowCount } = await query(
     `UPDATE orders SET status = $1
      WHERE id = $2 AND status <> 'annullato'
-       AND ($1 <> 'annullato' OR status <> 'completato')`,
+       AND ($1 <> 'annullato' OR status <> 'completato')
+       AND (${changes})`,
     [req.body.status, id]
   );
   if (rowCount === 0) {
-    const { rows } = await query("SELECT status FROM orders WHERE id = $1", [id]);
+    const { rows } = await query(
+      `SELECT status, (${sees}) AS "isSeen" FROM orders WHERE id = $1`,
+      [id]
+    );
     if (rows.length === 0) {
       throw new RequestError("Ordine non trovato", 404);
+    }
+    // Already done, for example by a double tap: nothing to change
+    if (
+      rows[0].isSeen &&
+      rows[0].status === req.body.status &&
+      rows[0].status !== "annullato"
+    ) {
+      return res.status(204).end();
+    }
+    // An order of the role that is already closed gets the reason below instead
+    const isClosed =
+      rows[0].status === "annullato" ||
+      (rows[0].status === "completato" && req.body.status === "annullato");
+    if (!rows[0].isSeen || !isClosed) {
+      throw new RequestError(
+        "Il tuo accesso non permette questa modifica all'ordine",
+        403
+      );
     }
     throw new RequestError(
       rows[0].status === "annullato"
@@ -666,7 +718,7 @@ app.put("/api/admin/orders/:id/status", requireAdmin, async (req, res) => {
 });
 
 // A driver takes one delivery per slot
-app.put("/api/admin/orders/:id/driver", requireAdmin, async (req, res) => {
+app.put("/api/admin/orders/:id/driver", requireStaff("rider"), async (req, res) => {
   const id = integer(Number(req.params.id), 1, 2147483647);
   // null takes the driver off the delivery
   const driverId = req.body?.driverId;
@@ -674,11 +726,17 @@ app.put("/api/admin/orders/:id/driver", requireAdmin, async (req, res) => {
     throw new RequestError("Richiesta non valida");
   }
   const { rows: orders } = await query(
-    "SELECT scheduled_at FROM orders WHERE id = $1 AND order_type = 'consegna'",
+    "SELECT scheduled_at, status FROM orders WHERE id = $1 AND order_type = 'consegna'",
     [id]
   );
   if (orders.length === 0) {
     throw new RequestError("Consegna non trovata", 404);
+  }
+  if (req.admin.role === "rider" && orders[0].status !== "pronto") {
+    throw new RequestError(
+      "Il tuo accesso permette di scegliere il driver solo per le consegne pronte",
+      403
+    );
   }
   if (driverId) {
     const { rows: drivers } = await query(
@@ -1364,7 +1422,7 @@ app.get("/api/admin/takings", requireAdmin, async (req, res) => {
   res.json(rows);
 });
 
-app.get("/api/admin/drivers", requireAdmin, async (req, res) => {
+app.get("/api/admin/drivers", requireStaff(...STAFF_ROLES), async (req, res) => {
   const { rows } = await query(
     `SELECT id, name, is_active AS "isActive"
      FROM drivers
@@ -1437,6 +1495,99 @@ app.delete("/api/admin/tablets/:id", requireAdmin, async (req, res) => {
     throw new RequestError("Tablet non valido");
   }
   await query("DELETE FROM tablets WHERE id = $1", [id]);
+  res.status(204).end();
+});
+
+// Accounts of cook, cash desk and riders. The admin accounts are out of these routes:
+// they are created with the create-admin script.
+app.get("/api/admin/accounts", requireAdmin, async (req, res) => {
+  const { rows } = await query(
+    `SELECT id, username, role
+     FROM admins
+     WHERE role <> 'admin'
+     ORDER BY lower(username), id`
+  );
+  res.json(rows);
+});
+
+// Not trimmed: spaces are part of a password
+const accountPassword = (value) => {
+  if (
+    typeof value !== "string" ||
+    value.length < MIN_PASSWORD ||
+    value.length > MAX_PASSWORD
+  ) {
+    throw new RequestError(
+      `La password va da ${MIN_PASSWORD} a ${MAX_PASSWORD} caratteri`
+    );
+  }
+  return value;
+};
+
+app.post("/api/admin/accounts", requireAdmin, async (req, res) => {
+  const username = text(req.body?.username, 2, 40);
+  if (!username) {
+    throw new RequestError("Il nome utente va da 2 a 40 caratteri");
+  }
+  const password = accountPassword(req.body?.password);
+  if (!STAFF_ROLES.includes(req.body?.role)) {
+    throw new RequestError("Scegli la parte da vedere: cucina, cassa o rider");
+  }
+  const sameUsername = () => {
+    throw new RequestError("Esiste già un accesso con questo nome utente", 409);
+  };
+  // "Mario" and "mario" would be too easy to confuse; the admin names count too
+  const { rows: existing } = await query(
+    "SELECT 1 FROM admins WHERE lower(username) = lower($1)",
+    [username]
+  );
+  if (existing.length !== 0) {
+    sameUsername();
+  }
+  const { rows } = await query(
+    `INSERT INTO admins (username, password_hash, role) VALUES ($1, $2, $3)
+     RETURNING id, username, role`,
+    [username, await hashPassword(password), req.body.role]
+  ).catch((error) =>
+    // The same name saved in the meantime
+    error.code === UNIQUE_VIOLATION ? sameUsername() : Promise.reject(error)
+  );
+  res.status(201).json(rows[0]);
+});
+
+// Who was logged in with the old password has to log in again
+app.put("/api/admin/accounts/:id/password", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Accesso non valido");
+  }
+  const passwordHash = await hashPassword(accountPassword(req.body?.password));
+  await transaction(async (client) => {
+    const { rowCount } = await client.query(
+      "UPDATE admins SET password_hash = $1 WHERE id = $2 AND role <> 'admin'",
+      [passwordHash, id]
+    );
+    if (rowCount === 0) {
+      throw new RequestError("Accesso non trovato", 404);
+    }
+    await client.query("DELETE FROM admin_sessions WHERE admin_id = $1", [id]);
+  });
+  res.status(204).end();
+});
+
+// The open sessions of the account are deleted with it
+app.delete("/api/admin/accounts/:id", requireAdmin, async (req, res) => {
+  const id = integer(Number(req.params.id), 1, MAX_ID);
+  if (!id) {
+    throw new RequestError("Accesso non valido");
+  }
+  const { rowCount } = await query(
+    "DELETE FROM admins WHERE id = $1 AND role <> 'admin'",
+    [id]
+  );
+  if (rowCount === 0) {
+    throw new RequestError("Accesso non trovato", 404);
+  }
   res.status(204).end();
 });
 

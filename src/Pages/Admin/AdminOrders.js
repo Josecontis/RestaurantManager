@@ -95,9 +95,11 @@ export const isToday = (order) =>
 // the cash desk hands over the pickups, the riders take the deliveries.
 // Cash desk and riders see only orders the cook has marked as ready.
 // Cancelled orders go under the done ones: the kitchen sees all of them.
+// role is the account that works there; the server checks what it can do (ROLE_ORDERS).
 const VIEWS = [
   {
     key: "cucina",
+    role: "cuoco",
     label: "Cucina",
     note: "Tutti gli ordini da preparare; quelli al tavolo, quando sono pronti, si segnano anche come serviti. Ritiri e consegne pronti passano a Cassa e Rider.",
     sound: "un suono avvisa quando arriva un ordine nuovo",
@@ -112,6 +114,7 @@ const VIEWS = [
   },
   {
     key: "cassa",
+    role: "cassa",
     label: "Cassa",
     note: "Ordini da ritirare già pronti in cucina: segnali come ritirati quando il cliente li prende.",
     sound: "un suono avvisa quando un ritiro diventa pronto",
@@ -122,6 +125,7 @@ const VIEWS = [
   },
   {
     key: "rider",
+    role: "rider",
     label: "Rider",
     note: "Consegne già pronte in cucina: scegli il driver e segnale come consegnate al ritorno.",
     sound: "un suono avvisa quando una consegna diventa pronta",
@@ -131,6 +135,10 @@ const VIEWS = [
     isDone: (order) => order.orderType === "consegna" && isClosed(order),
   },
 ];
+
+// The admin sees every section, the others only their own
+const viewsOf = (role) =>
+  VIEWS.filter((item) => role === "admin" || item.role === role);
 
 // What makes each section ring: a new order for the kitchen, a new ready order for
 // cash desk and riders. Kept outside the component, so what happened while the admin
@@ -308,15 +316,16 @@ const OrderCard = ({ order, drivers, canChooseDriver, isBusy, onDriver, onStatus
   );
 };
 
-export const AdminOrders = ({ onUnauthorized }) => {
+export const AdminOrders = ({ role, onUnauthorized }) => {
+  const views = viewsOf(role);
   const [orders, setOrders] = useState(null);
   const [drivers, setDrivers] = useState([]);
   const [error, setError, handleError] = useAdminError(onUnauthorized);
   const [isSoundBlocked, setIsSoundBlocked] = useState(isSoundBlockedNow);
   const [viewKey, setViewKey] = useState(() =>
-    VIEWS.some((item) => item.key === getOrdersView())
+    views.some((item) => item.key === getOrdersView())
       ? getOrdersView()
-      : VIEWS[0].key
+      : views[0].key
   );
   const view = VIEWS.find((item) => item.key === viewKey);
   // Read by the automatic refresh without restarting it
@@ -330,7 +339,7 @@ export const AdminOrders = ({ onUnauthorized }) => {
         getDrivers(),
       ]);
       // Every section is checked, only the open one rings
-      const news = VIEWS.filter((item) => hasNews(item.key, newOrders));
+      const news = viewsOf(role).filter((item) => hasNews(item.key, newOrders));
       if (news.some((item) => item.key === viewRef.current)) {
         playNewOrderSound();
       }
@@ -340,7 +349,7 @@ export const AdminOrders = ({ onUnauthorized }) => {
     } catch (loadError) {
       handleError(loadError);
     }
-  }, [handleError, setError]);
+  }, [handleError, setError, role]);
 
   const changeDriver = async (order, driverId) => {
     try {
@@ -403,18 +412,20 @@ export const AdminOrders = ({ onUnauthorized }) => {
 
   return (
     <div className="admin-section">
-      <ul className="tab-container admin-subtabs">
-        {VIEWS.map((item) => (
-          <li
-            key={item.key}
-            className={"tab-item " + (item.key === viewKey && "active")}
-            onClick={() => chooseView(item.key)}
-          >
-            {item.label}
-            {orders && ` (${orders.filter(item.isActive).length})`}
-          </li>
-        ))}
-      </ul>
+      {views.length > 1 && (
+        <ul className="tab-container admin-subtabs">
+          {views.map((item) => (
+            <li
+              key={item.key}
+              className={"tab-item " + (item.key === viewKey && "active")}
+              onClick={() => chooseView(item.key)}
+            >
+              {item.label}
+              {orders && ` (${orders.filter(item.isActive).length})`}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="admin-toolbar">
         <div className="admin-note">
           {view.note} Si aggiorna da sola ogni {REFRESH_SECONDS} secondi;{" "}
